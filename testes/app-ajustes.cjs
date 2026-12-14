@@ -1,0 +1,38 @@
+const { chromium } = require("playwright");
+const fs = require("fs");
+const LAB = "/tmp/tts-lab/node_modules";
+(async () => {
+  const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await ctx.newPage();
+  const erros = []; p.on("pageerror", (e) => erros.push(e.message));
+  await p.route(/cdn\.jsdelivr\.net|huggingface\.co|fonts\./, (route) => {
+    const u = route.request().url(); let arq = null, m;
+    if ((m = u.match(/kokoro-q8\.part(\d)\.bin$/))) arq = `${LAB}/kokoro-q8-shards/kokoro-q8.part${m[1]}.bin`;
+    else if ((m = u.match(/voices\/(\w+)\.bin$/))) arq = `${LAB}/kokoro-js/voices/${m[1]}.bin`;
+    if (!arq) return route.fulfill({ status: 404, body: "", headers: { "Access-Control-Allow-Origin": "*" } });
+    const body = fs.readFileSync(arq);
+    return route.fulfill({ status: 200, body, headers: { "Access-Control-Allow-Origin": "*", "Content-Length": String(body.length) } });
+  });
+  await p.route("**/api/engines", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ openai: false, elevenlabs: false, gemini: false, analise: null, accessCodeRequired: false, models: { openai: "", elevenlabs: "", gemini: "" } }) }));
+  await p.goto("http://localhost:8787/");
+  await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1200);
+  await p.click('button.aba[data-aba="voz"]');
+  const visivel = await p.evaluate(() => !document.getElementById("so-local").hidden);
+  await p.evaluate(() => (document.getElementById("so-local").open = true));
+  const antes = await p.evaluate(() => [...document.querySelectorAll(".ajuste-local[data-campo]")].map((d) => d.querySelector("label").textContent + ": " + d.querySelector("output").textContent));
+  await p.evaluate(() => { const i = document.getElementById("al-tom"); i.value = "1.6"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  await p.selectOption("#al-sotaque", "carioca");
+  const depois = await p.evaluate(() => ({ tom: document.getElementById("al-tom-v").textContent, salvo: JSON.parse(localStorage.getItem("leitor-voz:personas:v1")).find((x) => x.ajustesLocais && Object.keys(x.ajustesLocais).length)?.ajustesLocais }));
+  await p.reload(); await p.waitForTimeout(1200);
+  await p.click('button.aba[data-aba="voz"]');
+  const persistiu = await p.evaluate(() => document.getElementById("al-tom-v").textContent);
+  await p.evaluate(() => (document.getElementById("so-local").open = true));
+  await p.locator("#so-local").scrollIntoViewIfNeeded();
+  await p.screenshot({ path: "/tmp/painel-local.png", fullPage: false, clip: await p.locator("#so-local").boundingBox().then((bb) => ({ x: 0, y: bb.y, width: 390, height: Math.min(bb.height, 1400) })) });
+  const transbordo = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await p.click("#al-restaurar");
+  const restaurado = await p.evaluate(() => document.getElementById("al-tom-v").textContent);
+  console.log(JSON.stringify({ visivel, antes, depois, persistiu, restaurado, transbordo, erros }, null, 1));
+  await b.close();
+})();

@@ -1,0 +1,38 @@
+const { chromium } = require("playwright");
+const fs = require("fs");
+const LAB = "/tmp/tts-lab/node_modules";
+(async () => {
+  const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await ctx.newPage();
+  const erros = []; p.on("pageerror", (e) => erros.push(e.message));
+  await p.route(/cdn\.jsdelivr\.net|huggingface\.co|fonts\./, (route) => {
+    const u = route.request().url(); let arq = null, m;
+    if ((m = u.match(/kokoro-q8\.part(\d)\.bin$/))) arq = `${LAB}/kokoro-q8-shards/kokoro-q8.part${m[1]}.bin`;
+    else if ((m = u.match(/voices\/(\w+)\.bin$/))) arq = `${LAB}/kokoro-js/voices/${m[1]}.bin`;
+    if (!arq) return route.fulfill({ status: 404, body: "", headers: { "Access-Control-Allow-Origin": "*" } });
+    const body = fs.readFileSync(arq);
+    return route.fulfill({ status: 200, body, headers: { "Access-Control-Allow-Origin": "*", "Content-Length": String(body.length) } });
+  });
+  await p.route("**/api/engines", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ openai: false, elevenlabs: false, gemini: false, analise: null, accessCodeRequired: false, models: { openai: "", elevenlabs: "", gemini: "" } }) }));
+  await p.goto("http://localhost:8787/");
+  await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1200);
+  await p.click('button.aba[data-aba="voz"]');
+  await p.evaluate(() => (document.getElementById("so-local").open = true));
+  const vazio = await p.evaluate(() => document.getElementById("al-pronuncias-v").textContent);
+  await p.fill("#al-pronuncias", "estoico = estôico\nlinha errada");
+  const resumo = await p.evaluate(() => document.getElementById("al-pronuncias-v").textContent);
+  const salvo = await p.evaluate(() => JSON.parse(localStorage.getItem("leitor-voz:personas:v1")).map((x) => x.pronuncias).filter(Boolean));
+  await p.click("#al-restaurar").catch(() => {});
+  const aposRestaurar = await p.evaluate(() => document.getElementById("al-pronuncias").value);
+  await p.reload(); await p.waitForTimeout(1200);
+  await p.click('button.aba[data-aba="voz"]');
+  const persistiu = await p.evaluate(() => document.getElementById("al-pronuncias").value);
+  await p.evaluate(() => (document.getElementById("so-local").open = true));
+  await p.locator("#al-pronuncias").scrollIntoViewIfNeeded();
+  const bb = await p.locator(".ajuste-local.pronuncias").boundingBox();
+  await p.screenshot({ path: "/tmp/painel-pronuncias.png", clip: { x: 0, y: Math.max(0, bb.y - 20), width: 390, height: bb.height + 40 } });
+  const transbordo = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  console.log(JSON.stringify({ vazio, resumo, salvo, aposRestaurar, persistiu, transbordo, erros }, null, 1));
+  await b.close();
+})();

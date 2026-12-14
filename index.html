@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1a2238" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      // tema salvo (ou o do sistema) antes de desenhar a página
+      try {
+        var t = localStorage.getItem("leitor-voz:tema");
+        if (t !== "claro" && t !== "noturno") t = matchMedia("(prefers-color-scheme: dark)").matches ? "noturno" : "claro";
+        document.documentElement.dataset.tema = t;
+      } catch (e) {}
+    </script>
     <title>Leitor com personalidade</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,6 +40,11 @@
         </div>
       </div>
       <div class="topo-dir">
+        <button type="button" class="btn-tema" id="tema" aria-pressed="false" title="Usar o tema noturno">
+          <svg class="lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z" /></svg>
+          <svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <span class="btn-tema-rotulo">Noturno</span>
+        </button>
         <a class="link-lab" href="/laboratorio">Laboratório de voz</a>
         <ul class="motores" id="motores" aria-label="Motores de voz disponíveis"></ul>
         <label class="acesso" id="acesso-wrap" hidden>
@@ -179,6 +195,11 @@
               </div>
               <p class="instrucao-previa" id="previa"></p>
             </div>
+          </details>
+
+          <details class="bloco ajustes" id="so-local">
+            <summary>Ajustes da voz local</summary>
+            <div class="ajustes-corpo" id="ajustes-locais"></div>
           </details>
         </form>
       </aside>

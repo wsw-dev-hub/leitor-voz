@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Mesma marca do cabeçalho (quatro barras de uma onda de voz), sobre um quadrado na cor de destaque.
+       Barras mais grossas que no cabeçalho para continuarem nítidas em 16 px. -->
+  <rect width="32" height="32" rx="7" fill="#b5176e"/>
+  <g fill="#fff">
+    <rect x="4.5" y="11.5" width="5" height="9" rx="2.5"/>
+    <rect x="10.5" y="5.5" width="5" height="21" rx="2.5"/>
+    <rect x="16.5" y="8.5" width="5" height="15" rx="2.5"/>
+    <rect x="22.5" y="12.5" width="5" height="7" rx="2.5"/>
+  </g>
+</svg>

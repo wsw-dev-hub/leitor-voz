@@ -30,7 +30,7 @@ export function newId(): string {
 }
 
 const BASE: Omit<Persona, "id" | "nome"> = {
-  motor: "browser",
+  motor: "local",
   sexo: "feminino",
   idade: "adulto",
   entonacao: "conversa",

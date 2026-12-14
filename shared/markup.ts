@@ -36,6 +36,7 @@ export const STYLES: Record<string, StyleDef> = {
   curioso: { label: "Curioso", eleven: "[curious]", instrucao: "com curiosidade, como quem faz uma descoberta", browser: { pitch: 1.1 } },
   misterioso: { label: "Misterioso", eleven: "[mysteriously]", instrucao: "em tom misterioso e suspense", browser: { rate: 0.85, pitch: 0.85 } },
   sarcastico: { label: "Sarcástico", eleven: "[sarcastic]", instrucao: "com sarcasmo e ironia", browser: { pitch: 1.05 } },
+  suspense: { label: "Suspense", eleven: "[suspenseful][slowly]", instrucao: "com suspense: devagar, voz baixa e grave, segurando as pausas antes de revelar o que importa", browser: { rate: 0.82, pitch: 0.88, volume: 0.85 } },
   contagem: { label: "Contagem", eleven: "[rhythmic][emphatic]", instrucao: "marcando o ritmo como professor de dança, cada número bem acentuado e no tempo, como uma contagem musical", browser: { rate: 0.95, pitch: 1.1 } },
 };
 
@@ -49,6 +50,16 @@ export const EVENTS: Record<string, EventDef> = {
 };
 
 export const RESET_TAG = "normal";
+
+/**
+ * [lista] … [/lista]: o trecho é lido como uma lista (os itens com a mesma altura e o mesmo volume,
+ * ver o leitor local). No texto fica uma marca invisível no começo e outra no fim; os outros motores
+ * não as recebem (renderPieces tira).
+ */
+export const LISTA_TAG = "lista";
+export const LISTA_ABRE = "\uE000";
+export const LISTA_FECHA = "\uE001";
+const MARCAS_LISTA = /[\uE000\uE001]/g;
 
 /** Remove acentos e normaliza para comparar tags ("Sério" → "serio"). */
 export function normalizeTag(raw: string): string {
@@ -99,6 +110,8 @@ export function parseMarkup(input: string): Segment[] {
     const raw = m[1];
     const key = normalizeTag(raw);
     if (key === RESET_TAG) startSegment(null, false, null);
+    else if (key === LISTA_TAG) pushText(LISTA_ABRE);
+    else if (key === `/${LISTA_TAG}`) pushText(LISTA_FECHA);
     else if (key in EVENTS) current.pieces.push({ kind: "event", key, raw });
     else if (key in STYLES) startSegment(key, false, raw);
     else startSegment(raw.trim(), true, raw.trim());
@@ -113,7 +126,7 @@ export function parseMarkup(input: string): Segment[] {
 }
 
 function hasContent(s: Segment): boolean {
-  return s.pieces.some((p) => p.kind === "event" || p.text.trim().length > 0);
+  return s.pieces.some((p) => p.kind === "event" || p.text.replace(MARCAS_LISTA, "").trim().length > 0);
 }
 
 function trimPieces(pieces: Piece[]): Piece[] {
@@ -135,7 +148,7 @@ export function styleInstruction(seg: Segment): string | null {
 export function renderPieces(pieces: Piece[], mode: "eleven" | "gemini" | "fallback"): string {
   return pieces
     .map((p) => {
-      if (p.kind === "text") return p.text;
+      if (p.kind === "text") return p.text.replace(MARCAS_LISTA, "");
       const ev = EVENTS[p.key];
       const out = mode === "eleven" ? ev.eleven : mode === "gemini" ? ev.gemini : ev.fallback;
       return out ? ` ${out} ` : " ";

@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1a2238" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      // tema salvo (ou o do sistema) antes de desenhar a página
+      try {
+        var t = localStorage.getItem("leitor-voz:tema");
+        if (t !== "claro" && t !== "noturno") t = matchMedia("(prefers-color-scheme: dark)").matches ? "noturno" : "claro";
+        document.documentElement.dataset.tema = t;
+      } catch (e) {}
+    </script>
     <title>Laboratório de voz</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,6 +41,11 @@
       </div>
       <div class="topo-dir">
         <span class="estado" id="estado">Verificando o navegador…</span>
+        <button type="button" class="btn-tema" id="tema" aria-pressed="false" title="Usar o tema noturno">
+          <svg class="lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z" /></svg>
+          <svg class="sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <span class="btn-tema-rotulo">Noturno</span>
+        </button>
         <a class="voltar" href="/">Voltar ao leitor</a>
       </div>
     </header>
@@ -47,9 +63,51 @@
         <div class="texto-rodape">
           <label class="chave">
             <input type="checkbox" id="usar-marcacoes" checked />
-            <span>Aplicar as marcações do texto, como <code>[animado]</code> e <code>[contagem]</code></span>
+            <span>Aplicar as marcações do texto, como <code>[suspense]</code>, <code>[contagem]</code> e palavras com <code>*ênfase*</code></span>
           </label>
           <button type="button" class="btn-prim" id="gerar-ambas">Gerar A e B</button>
+        </div>
+      </section>
+
+      <section class="painel phonon" id="phonon-arquivos" hidden aria-labelledby="t-phonon">
+        <h2 id="t-phonon">Arquivos do Phonon</h2>
+        <p>
+          O modelo do Phonon em português é fechado no Hugging Face. O laboratório baixa os arquivos para você,
+          uma vez, com um token de leitura da sua conta. Eles ficam guardados só neste navegador.
+        </p>
+        <ol class="phonon-passos">
+          <li>Entre na sua conta do Hugging Face, abra a <a id="phonon-link-modelo" target="_blank" rel="noopener">página do modelo</a> e aceite os termos. A aprovação é automática.</li>
+          <li>Em <a id="phonon-link-token" target="_blank" rel="noopener">Access Tokens</a>, crie um token do tipo <strong>Read</strong> e copie.</li>
+          <li>Cole o token abaixo e clique em <strong>Baixar do Hugging Face</strong> (cerca de 77 MB, com as seis vozes).</li>
+        </ol>
+        <div class="phonon-hub">
+          <label class="campo">
+            <span>Token de leitura do Hugging Face</span>
+            <input type="password" id="phonon-token" autocomplete="off" spellcheck="false" placeholder="hf_…" />
+            <small>Usado só neste download. Não fica guardado no navegador nem vai para o site.</small>
+          </label>
+          <button type="button" class="btn-prim" id="phonon-baixar">Baixar do Hugging Face</button>
+        </div>
+        <div class="progresso phonon-progresso" id="phonon-progresso" hidden><div class="barra"><i></i></div></div>
+        <ul class="phonon-lista" id="phonon-lista"></ul>
+        <p class="phonon-situacao" id="phonon-situacao" role="status" aria-live="polite"></p>
+        <details class="phonon-manual">
+          <summary>Já baixou os arquivos? Escolha-os do computador</summary>
+          <p>
+            Do <a id="phonon-link-arquivos" target="_blank" rel="noopener">repositório do modelo</a>: <code>config.json</code>,
+            <code>tokenizer.json</code> e <code>model.q8.gguf</code>. Das <a id="phonon-link-vozes" target="_blank" rel="noopener">vozes</a>,
+            se quiser: os arquivos <code>.safetensors</code> das vozes masculinas. Pode escolher todos de uma vez.
+          </p>
+          <div class="phonon-acoes">
+            <label class="btn-sec arquivo">
+              <input type="file" id="phonon-escolher" multiple accept=".json,.gguf,.safetensors" />
+              <span>Escolher arquivos…</span>
+            </label>
+          </div>
+        </details>
+        <div class="phonon-rodape">
+          <p class="nota">Licença do modelo: CC BY-NC 4.0, sem uso comercial. O Phonon lê o texto direto: os ajustes de fonemas (vogais átonas, pronúncia brasileira, sotaque) não valem para ele, e a velocidade é mudada depois de gerar, sem mudar o tom.</p>
+          <button type="button" class="btn-link" id="phonon-apagar">Apagar arquivos do Phonon</button>
         </div>
       </section>
 
@@ -80,7 +138,8 @@
       <footer class="rodape">
         <p>
           Na primeira vez, cada voz é baixada uma única vez (de 63 a 92 MB) e fica guardada no navegador.
-          Vozes Piper: Hugging Face (rhasspy, OpenVoiceOS). Vozes Kokoro: jsDelivr. Pronúncia: espeak-ng (GPL-3.0).
+          Vozes Piper: Hugging Face (rhasspy), locutores brasileiros. Vozes Kokoro: jsDelivr. Pronúncia: espeak-ng (GPL-3.0).
+          Vozes Phonon: Gradium (modelo CC BY-NC 4.0, uso não comercial; pacote phonon-tts, MIT ou Apache-2.0).
         </p>
         <button type="button" class="btn-link" id="limpar">Apagar vozes baixadas</button>
       </footer>

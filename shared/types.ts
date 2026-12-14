@@ -1,6 +1,7 @@
 // Tipos compartilhados entre o frontend e o Worker.
 
-export type EngineId = "openai" | "elevenlabs" | "gemini" | "browser";
+/** "local" = voz gerada no próprio navegador (Kokoro/Piper), sem serviço externo. */
+export type EngineId = "openai" | "elevenlabs" | "gemini" | "browser" | "local";
 
 export type Sexo = "feminino" | "masculino" | "neutro";
 export type Idade = "crianca" | "jovem" | "adulto" | "maduro" | "idoso";
@@ -39,11 +40,15 @@ export interface Persona {
   estabilidade: Estabilidade;
   /** Tags extras da ElevenLabs aplicadas nos trechos sem marcação (ex.: "[warm]"). */
   tagsBase: string;
+  /** Voz local: ajustes escolhidos à mão (sobrepõem o que a persona calcula). Vazio = automático. */
+  ajustesLocais?: Record<string, number | string>;
+  /** Voz local: pronúncias personalizadas, "palavra = como falar", uma por linha. */
+  pronuncias?: string;
 }
 
 /** Corpo enviado para POST /api/speak */
 export interface SpeakRequest {
-  engine: Exclude<EngineId, "browser">;
+  engine: Exclude<EngineId, "browser" | "local">;
   text: string;
   persona: Persona;
 }

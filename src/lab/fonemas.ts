@@ -29,10 +29,14 @@ const E2M: [string, string][] = [
   ["əʊ", "Q"], ["ts", "ʦ"], ["tʃ", "ʧ"], ["ɔɪ", "Y"],
 ];
 
-export function fonemasKokoro(texto: string): string {
-  let f = ipa(texto);
+/** Converte IPA do espeak para o alfabeto do Kokoro (fusões de ditongos e africadas). */
+export function kokoroDeIpa(f: string): string {
   for (const [a, b] of E2M) f = f.replaceAll(a, b);
   return f.replaceAll("-", "");
+}
+
+export function fonemasKokoro(texto: string): string {
+  return kokoroDeIpa(ipa(texto));
 }
 
 export function idsKokoro(fonemas: string, vocab: Record<string, number>): number[] {

@@ -7,6 +7,10 @@ import { escolherVoz, GEMINI_VOICES, OPENAI_VOICES } from "../shared/voices";
 import { analyze, getElevenVoices, getEngines, setAccessCode, speak } from "./api";
 import { browserTtsAvailable, browserVoices, speakBrowser, stopBrowser } from "./browserTts";
 import { insertTag, renderHighlight, renderStrip } from "./editor";
+import { lerLocal, vozLocalDisponivel, type LeituraLocal } from "./local";
+import { montarTema } from "./tema";
+import { VOZES_LOCAIS } from "./localPersona";
+import { montarAjustesLocais } from "./ajustesLocais";
 import * as store from "./store";
 import { abrirSugestao, type Campo } from "./sugestao";
 
@@ -19,12 +23,13 @@ const TEXTO_EXEMPLO = `[animado] Boa noite, turma! Que alegria ver vocês aqui d
 [sussurrando] E quem acertar tudo ganha uma surpresa no fim da aula.`;
 
 const MOTORES: { id: EngineId; nome: string }[] = [
+  { id: "local", nome: "Voz local (grátis, gerada no seu aparelho)" },
   { id: "browser", nome: "Navegador (grátis, para testes)" },
   { id: "openai", nome: "OpenAI" },
   { id: "elevenlabs", nome: "ElevenLabs" },
   { id: "gemini", nome: "Google Gemini" },
 ];
-const nomeMotor = (id: EngineId) => (id === "browser" ? "Voz do navegador" : MOTORES.find((m) => m.id === id)!.nome);
+const nomeMotor = (id: EngineId) => (id === "browser" ? "Voz do navegador" : id === "local" ? "Voz local" : MOTORES.find((m) => m.id === id)!.nome);
 
 // ---------- estado ----------
 let personas = store.loadPersonas();
@@ -35,6 +40,7 @@ let vozesAtuais: VoiceOption[] = [];
 let vozesParaAuto: VoiceOption[] = [];
 let falandoNoNavegador = false;
 let pedidoAtual: AbortController | null = null;
+let leituraLocal: LeituraLocal | null = null;
 const amostraAudio = new Audio();
 
 // ---------- elementos ----------
@@ -152,6 +158,7 @@ function marcarRadio(name: string, value: string) {
 // =====================================================================
 function motorDisponivel(id: EngineId): boolean {
   if (id === "browser") return browserTtsAvailable();
+  if (id === "local") return vozLocalDisponivel();
   return !!engines?.[id];
 }
 
@@ -162,8 +169,14 @@ function renderMotores() {
     const li = document.createElement("li");
     const ok = motorDisponivel(m.id);
     li.className = ok ? "ok" : "off";
-    li.textContent = m.id === "browser" ? "Navegador" : m.nome;
-    li.title = ok ? "Pronto para usar" : m.id === "browser" ? "Este navegador não tem voz embutida" : "Falta a chave da API no servidor";
+    li.textContent = m.id === "browser" ? "Navegador" : m.id === "local" ? "Voz local" : m.nome;
+    li.title = ok
+      ? "Pronto para usar"
+      : m.id === "browser"
+        ? "Este navegador não tem voz embutida"
+        : m.id === "local"
+          ? "Este navegador não consegue gerar a voz local"
+          : "Falta a chave da API no servidor";
     ul.append(li);
   }
   if (engines?.analise) {
@@ -177,7 +190,7 @@ function renderMotores() {
 
   selMotor.innerHTML = "";
   for (const m of MOTORES) {
-    const o = new Option(motorDisponivel(m.id) ? m.nome : `${m.nome} (sem chave configurada)`, m.id);
+    const o = new Option(motorDisponivel(m.id) ? m.nome : `${m.nome} (${m.id === "local" ? "não roda neste navegador" : "sem chave configurada"})`, m.id);
     o.disabled = !motorDisponivel(m.id);
     selMotor.append(o);
   }
@@ -186,6 +199,12 @@ function renderMotores() {
 async function vozesDoMotor(motor: EngineId): Promise<{ vozes: VoiceOption[]; auto: VoiceOption[]; nota: string }> {
   if (motor === "openai") return { vozes: OPENAI_VOICES, auto: OPENAI_VOICES, nota: "A personalidade, a idade e a entonação vão como instrução para a voz." };
   if (motor === "gemini") return { vozes: GEMINI_VOICES, auto: GEMINI_VOICES, nota: "O idioma é detectado pelo texto; a persona vai como estilo de cada trecho." };
+  if (motor === "local")
+    return {
+      vozes: VOZES_LOCAIS,
+      auto: VOZES_LOCAIS,
+      nota: "Gerada no seu aparelho, sem serviço externo. Na primeira vez a voz é baixada (63 a 92 MB); depois fica guardada e funciona até sem internet. Só há vozes masculinas.",
+    };
   if (motor === "browser") {
     const { todas, portugues } = await browserVoices();
     return {
@@ -236,6 +255,7 @@ function aplicarVozAuto() {
 // =====================================================================
 // Persona
 // =====================================================================
+const painelLocal = montarAjustesLocais($("ajustes-locais"), () => ativa, () => salvar());
 function salvar() {
   store.savePersonas(personas);
   store.saveActive(ativa.id);
@@ -261,9 +281,11 @@ function preencherForm() {
   marcarRadio("energia", ativa.energia);
   ritmo.value = String(ativa.ritmo);
   vozAuto.checked = ativa.vozAuto;
-  if (!motorDisponivel(ativa.motor)) ativa.motor = "browser";
+  if (!motorDisponivel(ativa.motor)) ativa.motor = motorDisponivel("local") ? "local" : "browser";
   selMotor.value = ativa.motor;
   $("so-eleven").hidden = ativa.motor !== "elevenlabs";
+  $("so-local").hidden = ativa.motor !== "local";
+  painelLocal.atualizar();
   atualizarCartao();
   void renderVozes();
 }
@@ -284,6 +306,8 @@ function atualizarCartao() {
       ? `Instrução enviada à voz: “${personaInstruction(ativa)}”`
       : ativa.motor === "elevenlabs"
         ? "Na ElevenLabs, sexo e idade vêm da voz escolhida; a entonação vira tags de áudio no texto."
+        : ativa.motor === "local"
+          ? `Idade, ritmo, energia e entonação ajustam tom, velocidade, pausas e expressividade; as marcações de emoção mudam cada trecho. Pronúncia do Brasil; escreva "paulistano" ou "carioca" em Idioma e sotaque para mudar o sotaque.${ativa.sexo === "feminino" ? " A voz local só tem vozes masculinas." : ""}`
         : "A voz do navegador só ajusta velocidade, tom e volume. Para ouvir a personalidade de verdade, use um dos outros motores.";
 }
 
@@ -297,6 +321,7 @@ form.addEventListener("input", (ev) => {
   if (el.name === "sexo" || el.name === "idade") aplicarVozAuto();
   salvar();
   atualizarCartao();
+  painelLocal.atualizar();
 });
 form.addEventListener("submit", (ev) => ev.preventDefault());
 
@@ -304,6 +329,8 @@ selMotor.addEventListener("change", () => {
   ativa.motor = selMotor.value as EngineId;
   ativa.voz = "";
   $("so-eleven").hidden = ativa.motor !== "elevenlabs";
+  $("so-local").hidden = ativa.motor !== "local";
+  painelLocal.atualizar();
   salvar();
   atualizarCartao();
   void renderVozes();
@@ -419,6 +446,10 @@ function adicionarHistorico(url: string, persona: Persona, chars: number, cache:
 }
 
 btnGerar.addEventListener("click", async () => {
+  if (leituraLocal) {
+    leituraLocal.cancelar();
+    return;
+  }
   if (falandoNoNavegador) {
     stopBrowser();
     falandoNoNavegador = false;
@@ -451,13 +482,41 @@ btnGerar.addEventListener("click", async () => {
     return;
   }
 
+  if (ativa.motor === "local") {
+    const persona = structuredClone(ativa);
+    const leitura = lerLocal(ta.value, persona, (t) => setStatus(t));
+    leituraLocal = leitura;
+    estadoBotao(true, "Parar leitura");
+    tocando(true);
+    setStatus("Preparando a voz local…");
+    try {
+      const blob = await leitura.arquivo;
+      const url = URL.createObjectURL(blob);
+      player.hidden = false;
+      player.src = url;
+      baixar.hidden = false;
+      baixar.href = url;
+      baixar.download = `${persona.nome.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase()}.wav`;
+      adicionarHistorico(url, persona, chars, false);
+      setStatus("Pronto. O arquivo completo está no player e em Baixar.", "ok");
+    } catch (e) {
+      const cancelou = (e as Error).name === "AbortError";
+      setStatus(cancelou ? "Leitura interrompida." : (e as Error).message, cancelou ? "info" : "erro");
+    }
+    await leitura.reproducao;
+    leituraLocal = null;
+    tocando(false);
+    estadoBotao(false);
+    return;
+  }
+
   pedidoAtual = new AbortController();
   estadoBotao(true);
   setStatus(`Gerando a voz de ${chars.toLocaleString("pt-BR")} caracteres…`);
   const persona = structuredClone(ativa);
   try {
     const { blob, fromCache } = await speak(
-      { engine: persona.motor as Exclude<EngineId, "browser">, text: ta.value, persona },
+      { engine: persona.motor as Exclude<EngineId, "browser" | "local">, text: ta.value, persona },
       pedidoAtual.signal,
     );
     const url = URL.createObjectURL(blob);
@@ -486,10 +545,32 @@ btnAmostra.addEventListener("click", async () => {
     return;
   }
   if (!motorDisponivel(ativa.motor)) return setStatus("Este motor não está configurado.", "erro");
+  if (ativa.motor === "local") {
+    if (leituraLocal) return;
+    btnAmostra.disabled = true;
+    btnAmostra.textContent = "Preparando…";
+    const leitura = lerLocal(texto, structuredClone(ativa), (t) => setStatus(t));
+    leituraLocal = leitura;
+    estadoBotao(true, "Parar leitura");
+    tocando(true);
+    try {
+      await leitura.arquivo;
+      setStatus("Amostra gerada.", "ok");
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setStatus((e as Error).message, "erro");
+    }
+    await leitura.reproducao;
+    leituraLocal = null;
+    tocando(false);
+    estadoBotao(false);
+    btnAmostra.disabled = false;
+    btnAmostra.textContent = "Ouvir amostra";
+    return;
+  }
   btnAmostra.disabled = true;
   btnAmostra.textContent = "Preparando…";
   try {
-    const { blob } = await speak({ engine: ativa.motor as Exclude<EngineId, "browser">, text: texto, persona: structuredClone(ativa) });
+    const { blob } = await speak({ engine: ativa.motor as Exclude<EngineId, "browser" | "local">, text: texto, persona: structuredClone(ativa) });
     amostraAudio.src = URL.createObjectURL(blob);
     await amostraAudio.play();
   } catch (e) {
@@ -573,6 +654,12 @@ inputAcesso.addEventListener("input", () => {
   elevenVoices = null;
 });
 
+// A barra fixa de baixo muda de altura (player, mensagens, quebra de linha): reserva o espaço exato
+const barra = document.querySelector<HTMLElement>(".console")!;
+const medirBarra = () => document.documentElement.style.setProperty("--console-real", `${Math.ceil(barra.getBoundingClientRect().height)}px`);
+if ("ResizeObserver" in window) new ResizeObserver(medirBarra).observe(barra);
+medirBarra();
+
 async function iniciar() {
   montarFerramentas();
   montarOpcoes();
@@ -581,8 +668,24 @@ async function iniciar() {
   engines = await getEngines();
   if (!engines) setStatus("Servidor fora do ar: só a voz do navegador e a análise rápida estão disponíveis.", "erro");
   renderMotores();
+  migrarParaVozLocal();
   renderListaPersonas();
   preencherForm();
 }
 
+/** Uma vez só: personas que usavam a voz do navegador (a única grátis até então) passam para a voz local. */
+function migrarParaVozLocal() {
+  const CHAVE = "leitor-voz:voz-local-aplicada";
+  try {
+    if (localStorage.getItem(CHAVE) || !motorDisponivel("local")) return;
+    for (const p of personas) if (p.motor === "browser") p.motor = "local";
+    localStorage.setItem(CHAVE, "1");
+    salvar();
+  } catch {
+    /* sem armazenamento: nada a migrar */
+  }
+}
+
 void iniciar();
+
+montarTema();

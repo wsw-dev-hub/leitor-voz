@@ -1,11 +1,24 @@
 # Cabeçalhos dos arquivos estáticos na Cloudflare.
-# O laboratório de voz roda o modelo no navegador e precisa de isolamento entre origens
+# A voz local (app e laboratório) roda o modelo no navegador e precisa de isolamento entre origens
 # para usar várias threads. Os scripts (inclusive o Web Worker) precisam declarar o mesmo COEP.
+
+/
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+/index.html
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
 
 /laboratorio*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 
 /assets/*
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+
+# Pacote phonon-tts (voz Phonon do laboratório), copiado sem empacotar: o worker e os .wasm dele
+/vendor/*
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin

@@ -1,12 +1,12 @@
 // Editor com destaque das marcações + faixa de interpretação.
-import { EVENTS, normalizeTag, plainText, RESET_TAG, STYLES, type Segment } from "../shared/markup";
+import { EVENTS, LISTA_TAG, normalizeTag, plainText, RESET_TAG, STYLES, type Segment } from "../shared/markup";
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export function tagClass(raw: string): string {
   const key = normalizeTag(raw);
   if (key === RESET_TAG) return "t-normal";
-  if (key in EVENTS) return "t-evento";
+  if (key in EVENTS || key === LISTA_TAG || key === `/${LISTA_TAG}`) return "t-evento";
   if (key in STYLES) return `t-${key}`;
   return "t-livre";
 }

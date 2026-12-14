@@ -1,6 +1,8 @@
+import { montarTema } from "../tema";
 import { aplicarPredefinicao, PADRAO, PREDEFINICOES, TEXTOS_EXEMPLO, type Ajustes } from "./ajustes";
 import { wav, type Metricas } from "./audio";
-import { DOADORES, VOZES, vozPorId } from "./catalogo";
+import { DOADORES, PHONON_MODELO_HF, PHONON_VOZES_HF, VOZES, vozPorId } from "./catalogo";
+import { apagarArquivos, baixarDoHub, estadoArquivos, faltando, guardarArquivos } from "./phonon";
 import { limparCache } from "./download";
 import type { Pedido, Resposta } from "./motor.worker";
 import MotorWorker from "./motor.worker?worker";
@@ -18,9 +20,11 @@ interface Resultado {
   voz: string;
 }
 const salvo = ler();
+// vozes que saíram do catálogo voltam para a padrão
+for (const l of ["a", "b"] as const) if (salvo?.[l]?.voz && !VOZES.some((v) => v.id === salvo[l]!.voz)) delete salvo[l]!.voz;
 const estado: { a: Ajustes; b: Ajustes; texto: string; resultado: Partial<Record<Lado, Resultado>> } = {
   a: { ...PADRAO, ...salvo?.a },
-  b: { ...PADRAO, voz: "kokoro-alex", expressividade: 0.4, doador: "am_puck", ...salvo?.b },
+  b: { ...PADRAO, voz: "piper-faber", ...salvo?.b },
   texto: salvo?.texto ?? TEXTOS_EXEMPLO[0].texto,
   resultado: {},
 };
@@ -55,6 +59,7 @@ worker.onmessage = (ev: MessageEvent<Resposta>) => {
   const lado = esperando.get(r.id);
   if (!lado) return;
   if (r.tipo === "etapa") return mostrarEtapa(lado, r.texto, r.fracao);
+  if (r.tipo === "parte") return; // o laboratório espera o arquivo inteiro
   esperando.delete(r.id);
   ocupado(lado, false);
   if (r.tipo === "erro") return mostrarEtapa(lado, r.mensagem, undefined, true);
@@ -86,19 +91,34 @@ interface Controle {
   min: number;
   max: number;
   passo: number;
-  grupo: "todas" | "kokoro" | "piper";
+  /** todas · kokoro · piper · phonon · fonemas (Kokoro e Piper, que leem fonemas do espeak) */
+  grupo: "todas" | "kokoro" | "piper" | "phonon" | "fonemas";
   formato: (v: number) => string;
   dica: string;
 }
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const VOGAIS_ROTULO: Record<string, string> = {
+  "-2": "á é ó, forte", "-1": "á é ó, leve", "0": "padrão", "1": "â ê ô, leve", "2": "â ê ô, forte",
+};
 const CONTROLES: Controle[] = [
   { campo: "velocidade", rotulo: "Velocidade", min: 0.6, max: 1.4, passo: 0.01, grupo: "todas", formato: pct, dica: "100% é a velocidade original da voz." },
   { campo: "pausas", rotulo: "Pausas entre frases", min: 0.4, max: 2.5, passo: 0.05, grupo: "todas", formato: pct, dica: "Alonga ou encurta os silêncios depois de ponto, pergunta e exclamação." },
+  { campo: "vogais", rotulo: "Vogais átonas", min: -2, max: 2, passo: 1, grupo: "fonemas", formato: (v) => VOGAIS_ROTULO[String(v)], dica: "Som fechado (á é ó) ou aberto (â ê ô), nos termos do projeto. A sílaba tônica não muda. Atenção: no lado â ê ô as vogais antes da tônica ficam reduzidas, como em Portugal; para o falar paulista e carioca, deixe em 0." },
+  { campo: "brasileiro", rotulo: "Pronúncia brasileira", min: 0, max: 2, passo: 1, grupo: "fonemas", formato: (v) => ["desligada", "sem traços de Portugal", "sílabas marcadas"][v] ?? "", dica: "Tira a vogal escura depois do r (\"pɔɾəta\"), põe o [i] de apoio do Brasil em consoantes soltas (\"ritmo\" → \"hitʃimu\", \"pneu\" → \"pineu\"), faz o l final soar [u], mantém plenas as vogais antes da tônica e corrige palavras que o gerador fala como em Portugal (\"controle\" → \"contrôle\"). O nível 2 também marca cada sílaba." },
+  { campo: "reforcoFinal", rotulo: "Vogal final das frases", min: 0, max: 10, passo: 0.5, grupo: "todas", formato: (v) => (v < 0.1 ? "sem reforço" : `+${v.toFixed(1).replace(".", ",")} dB`), dica: "A voz costuma sussurrar a última vogal da frase (\"vent'\", \"noit'\"), como em Portugal. O reforço aumenta o volume desse final para a vogal ser ouvida." },
+  { campo: "duracaoL", rotulo: "Duração do l", min: 0.5, max: 1.5, passo: 0.5, grupo: "kokoro", formato: (v) => (v < 0.75 ? "curto (25 ms)" : v > 1.25 ? "longo (75 ms)" : "normal (50 ms)"), dica: "Duração do l no começo da sílaba. Normal é como o modelo faz (50 ms); curto tira a sensação de l esticado (\"responsabil-lidade\", \"del-les\")." },
+  { campo: "soproT", rotulo: "Sopro do t", min: 0, max: 14, passo: 2, grupo: "kokoro", formato: (v) => (v > 0 ? `−${v} dB` : "desligado"), dica: "dB tirados da faixa aguda (1,5–6 kHz) do t até o começo da vogal em \"tu\" (100%), \"to\" (80%) e \"tó\" (50%). −10 dB deixa a Santa no nível das vozes em português." },
+  { campo: "chiadoFinal", rotulo: "Chiado do fim", min: 0, max: 40, passo: 10, grupo: "kokoro", formato: (v) => (v > 0 ? `−${v} dB` : "desligado"), dica: "Quando o fim da frase é alongado (\"caneta\", \"vida\", \"bonita\", ou o ponto mais longo do fecho), o tempo esticado da última vogal saía como chiado (\"canetax\"). O ajuste tira a faixa acima de 1,5 kHz só depois da vogal; a vogal e as consoantes antes dela não mudam." },
+  { campo: "subidaPergunta", rotulo: "Subida da pergunta", min: 0, max: 10, passo: 1, grupo: "kokoro", formato: (v) => (v > 0 ? `até +${v} st` : "desligada"), dica: "Pergunta de sim/não: na última tônica o tom vai a 2 st acima do maior pico anterior (3 st acima da mediana numa pergunta de uma palavra), sem passar de 2 st acima do ponto mais agudo da própria frase nem da mediana + este valor; desce nas sílabas depois dela (SP/RJ). O modelo sozinho termina toda pergunta descendo. Perguntas com o que/quem/onde/quando/como/por que/qual/quanto não mudam." },
+  { campo: "nitidezS", rotulo: "Nitidez do s", min: 0, max: 1.5, passo: 0.05, grupo: "kokoro", formato: (v) => (v < 0.03 ? "original" : pct(v)), dica: "O s desta voz sai entre \"s\" e \"ch\" (\"pro-ché-ssu\"). O ajuste tira o chiado só nos trechos de s; o ch e o j não mudam." },
+  { campo: "timbre", rotulo: "Timbre", min: -1, max: 1, passo: 0.05, grupo: "todas", formato: (v) => (Math.abs(v) < 0.03 ? "original" : v > 0 ? `encorpado ${pct(v)}` : `brilhante ${pct(-v)}`), dica: "Encorpado tira agudos e reforça o corpo da voz: soa mais grave e maduro. Brilhante dá mais presença." },
+  { campo: "enfase", rotulo: "Ênfase das palavras marcadas", min: 0, max: 2, passo: 0.1, grupo: "todas", formato: pct, dica: "Vale para as palavras entre *asteriscos* no texto: ficam mais lentas, mais fortes e com uma pausa antes." },
   { campo: "contraste", rotulo: "Contraste de volume", min: 0, max: 2, passo: 0.05, grupo: "todas", formato: pct, dica: "Quanto as emoções marcadas mudam o volume. 0% deixa tudo igual." },
   { campo: "bpm", rotulo: "Andamento da contagem", min: 60, max: 180, passo: 1, grupo: "todas", formato: (v) => `${v} BPM`, dica: "Usado nos trechos marcados com [contagem]." },
   { campo: "tom", rotulo: "Tom", min: 0.6, max: 1.8, passo: 0.02, grupo: "kokoro", formato: (v) => (v === 1 ? "original" : v < 1 ? `mais leve (${v.toFixed(2)})` : `mais grave (${v.toFixed(2)})`), dica: "Abaixo de 1 deixa a voz mais leve e jovem; acima, mais grave e madura." },
   { campo: "expressividade", rotulo: "Expressividade", min: 0, max: 0.7, passo: 0.01, grupo: "kokoro", formato: pct, dica: "Quanto da entonação vem da voz doadora escolhida abaixo. O timbre não muda." },
   { campo: "variacaoEntonacao", rotulo: "Variação de entonação", min: 0.2, max: 1.2, passo: 0.01, grupo: "piper", formato: (v) => v.toFixed(2), dica: "Valores maiores deixam a melodia da fala mais solta; menores, mais regular. Original: 0,67." },
+  { campo: "variacaoPhonon", rotulo: "Variação da fala", min: 0.05, max: 1, passo: 0.05, grupo: "phonon", formato: (v) => v.toFixed(2).replace(".", ","), dica: "Temperatura do Phonon: valores maiores deixam a melodia e o ritmo mais soltos; menores, mais regulares. Original: 0,30. O mesmo texto com o mesmo valor sai sempre igual." },
   { campo: "variacaoRitmo", rotulo: "Variação de ritmo", min: 0.2, max: 1.4, passo: 0.01, grupo: "piper", formato: (v) => v.toFixed(2), dica: "Quanto a duração das sílabas varia. Original: 0,80." },
 ];
 
@@ -118,7 +138,7 @@ function montarTomada(lado: Lado) {
     </div>
     <label class="campo">
       <span>Voz</span>
-      <select class="voz">${opcoesVoz("piper", "Piper (português do Brasil)")}${opcoesVoz("kokoro", "Kokoro")}</select>
+      <select class="voz">${opcoesVoz("piper", "Piper (português do Brasil)")}${opcoesVoz("kokoro", "Kokoro")}${opcoesVoz("phonon", "Phonon (português do Brasil, uso não comercial)")}</select>
       <small class="voz-detalhe"></small>
     </label>
     <div class="controles">
@@ -133,6 +153,14 @@ function montarTomada(lado: Lado) {
           <small>${c.dica}</small>
         </div>`,
       ).join("")}
+      <label class="campo" data-grupo="fonemas">
+        <span>Sotaque</span>
+        <select class="sotaque">
+          <option value="neutro">Neutro (padrão do modelo)</option>
+          <option value="paulistano">Paulistano: r batido em "porta", "falar"</option>
+          <option value="carioca">Carioca: s chiado e r aspirado em "mesmo", "porta"</option>
+        </select>
+      </label>
       <label class="campo" data-grupo="kokoro">
         <span>Voz doadora de entonação</span>
         <select class="doador">${DOADORES.map((d) => `<option value="${d.id}">${d.nome}</option>`).join("")}</select>
@@ -163,6 +191,10 @@ function montarTomada(lado: Lado) {
   sel(lado, "voz").addEventListener("change", (e) => {
     estado[lado].voz = (e.target as HTMLSelectElement).value;
     preencher(lado);
+    salvar();
+  });
+  sel(lado, "sotaque").addEventListener("change", (e) => {
+    estado[lado].sotaque = (e.target as HTMLSelectElement).value as Ajustes["sotaque"];
     salvar();
   });
   sel(lado, "doador").addEventListener("change", (e) => {
@@ -208,15 +240,20 @@ function preencher(lado: Lado) {
   const voz = vozPorId(a.voz);
   sel(lado, "voz").value = voz.id;
   sel(lado, "doador").value = a.doador;
+  sel(lado, "sotaque").value = a.sotaque;
   const el = $(`tomada-${lado}`);
   el.dataset.motor = voz.motor;
-  el.querySelector(".voz-detalhe")!.textContent = `${voz.detalhe} Download de ${voz.tamanhoMb} MB na primeira vez.`;
-  for (const c of CONTROLES) ($(`${lado}-${c.campo}`) as HTMLInputElement).value = String(a[c.campo]);
+  el.querySelector(".voz-detalhe")!.textContent =
+    voz.motor === "phonon"
+      ? `${voz.detalhe} Precisa dos arquivos do modelo (${voz.tamanhoMb} MB), escolhidos uma vez em "Arquivos do Phonon".`
+      : `${voz.detalhe} Download de ${voz.tamanhoMb} MB na primeira vez.`;
+  for (const c of CONTROLES) ($(`${lado}-${c.campo}`) as HTMLInputElement).value = String(a[c.campo] ?? PADRAO[c.campo]);
   atualizarValores(lado);
+  void mostrarArquivosPhonon();
 }
 
 function atualizarValores(lado: Lado) {
-  for (const c of CONTROLES) $(`${lado}-${c.campo}-v`).textContent = c.formato(estado[lado][c.campo] as number);
+  for (const c of CONTROLES) $(`${lado}-${c.campo}-v`).textContent = c.formato((estado[lado][c.campo] ?? PADRAO[c.campo]) as number);
 }
 
 function ocupado(lado: Lado, sim: boolean) {
@@ -260,6 +297,7 @@ function mostrarResultado(lado: Lado) {
     ["Variação do tom", fmt.st(m.variacaoTomSt)],
     ["Pausas", `${m.pausas}, média de ${fmt.ms(m.pausaMediaMs)}`],
     ["Faixa de volume", `${(m.volumeMaxDb - m.volumeMinDb).toFixed(1)} dB`],
+    ["Brilho do timbre", fmt.hz(m.brilhoHz)],
     ["Tempo para gerar", fmt.s(r.tempoMs / 1000)],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
 
@@ -286,6 +324,7 @@ function atualizarComparacao() {
     ["Variação do tom", a.metricas.variacaoTomSt, b.metricas.variacaoTomSt, fmt.st],
     ["Pausa média", a.metricas.pausaMediaMs, b.metricas.pausaMediaMs, fmt.ms],
     ["Faixa de volume", a.metricas.volumeMaxDb - a.metricas.volumeMinDb, b.metricas.volumeMaxDb - b.metricas.volumeMinDb, (v) => `${v.toFixed(1)} dB`],
+    ["Brilho do timbre", a.metricas.brilhoHz, b.metricas.brilhoHz, fmt.hz],
     ["Tempo para gerar", a.tempoMs / 1000, b.tempoMs / 1000, fmt.s],
   ];
   $("comp-corpo").innerHTML =
@@ -330,7 +369,95 @@ $("limpar").addEventListener("click", async () => {
   $("limpar").textContent = "Vozes apagadas. Serão baixadas de novo no próximo uso.";
 });
 
+// ------------------------------------------------------------------ arquivos do Phonon
+$<HTMLAnchorElement>("phonon-link-modelo").href = PHONON_MODELO_HF;
+$<HTMLAnchorElement>("phonon-link-token").href = "https://huggingface.co/settings/tokens";
+$<HTMLAnchorElement>("phonon-link-arquivos").href = `${PHONON_MODELO_HF}/tree/main`;
+$<HTMLAnchorElement>("phonon-link-vozes").href = `${PHONON_VOZES_HF}/tree/main/voices`;
+const usaPhonon = () => (["a", "b"] as const).some((l) => vozPorId(estado[l].voz).motor === "phonon");
+async function mostrarArquivosPhonon(mensagem?: string) {
+  const painel = $("phonon-arquivos");
+  painel.hidden = !usaPhonon();
+  if (painel.hidden) return;
+  const e = await estadoArquivos();
+  const linha = (ok: boolean, nome: string, extra = "") =>
+    `<li data-ok="${ok ? 1 : 0}"><span class="marca-ok" aria-hidden="true">${ok ? "✓" : "–"}</span><span><code>${nome}</code> ${ok ? extra || "guardado" : "falta"}</span></li>`;
+  const nomes = VOZES.filter((v) => v.motor === "phonon");
+  const locais = nomes.filter((v) => e.vozes.includes(v.arquivo)).map((v) => v.nome);
+  $("phonon-lista").innerHTML = [
+    linha(e.config, "config.json"),
+    linha(e.tokenizer, "tokenizer.json"),
+    linha(!!e.pesos, e.pesos === "f32" ? "model.safetensors" : "model.q8.gguf", e.pesos ? `guardado (${e.pesosMb.toFixed(1).replace(".", ",")} MB)` : ""),
+    `<li data-ok="1"><span class="marca-ok" aria-hidden="true">✓</span><span>Vozes: ${
+      locais.length === nomes.length
+        ? "todas guardadas neste navegador"
+        : locais.length
+          ? `${locais.join(", ")} guardadas; as outras vêm do catálogo no primeiro uso`
+          : "vêm do catálogo da Gradium no primeiro uso de cada uma"
+    }</span></li>`,
+  ].join("");
+  const falta = faltando(e);
+  $("phonon-situacao").textContent =
+    mensagem ?? (falta.length ? `Falta escolher: ${falta.join(", ")}.` : "Pronto: o Phonon pode ser usado nas tomadas.");
+  $("phonon-situacao").dataset.ok = falta.length ? "" : "1";
+}
+$<HTMLInputElement>("phonon-escolher").addEventListener("change", async (ev) => {
+  const inp = ev.target as HTMLInputElement;
+  const arquivos = [...(inp.files ?? [])];
+  inp.value = "";
+  if (!arquivos.length) return;
+  $("phonon-situacao").textContent = "Guardando os arquivos…";
+  try {
+    const { guardados, ignorados } = await guardarArquivos(arquivos);
+    const e = await estadoArquivos();
+    const falta = faltando(e);
+    const partes = [`${guardados.length} ${guardados.length === 1 ? "arquivo guardado" : "arquivos guardados"}.`];
+    if (ignorados.length) partes.push(`Ignorados (não são do Phonon): ${ignorados.join(", ")}.`);
+    partes.push(falta.length ? `Falta escolher: ${falta.join(", ")}.` : "Pronto: o Phonon pode ser usado nas tomadas.");
+    await mostrarArquivosPhonon(partes.join(" "));
+  } catch (err) {
+    $("phonon-situacao").textContent = err instanceof Error ? err.message : String(err);
+  }
+});
+$("phonon-baixar").addEventListener("click", async () => {
+  const botao = $<HTMLButtonElement>("phonon-baixar");
+  const campo = $<HTMLInputElement>("phonon-token");
+  const prog = $("phonon-progresso");
+  const barra = prog.querySelector<HTMLElement>("i")!;
+  botao.disabled = true;
+  botao.textContent = "Baixando…";
+  prog.hidden = false;
+  barra.style.width = "0%";
+  $("phonon-situacao").dataset.ok = "";
+  $("phonon-situacao").textContent = "Conferindo o acesso ao modelo…";
+  try {
+    const { vozesFalharam } = await baixarDoHub(campo.value, (feito, total, arquivo) => {
+      barra.style.width = `${Math.round(Math.min(1, total ? feito / total : 0) * 100)}%`;
+      $("phonon-situacao").textContent = `Baixando ${arquivo}: ${feito.toFixed(1).replace(".", ",")} de ${total.toFixed(0)} MB`;
+    });
+    campo.value = "";
+    barra.style.width = "100%";
+    await mostrarArquivosPhonon(
+      vozesFalharam.length
+        ? `Modelo baixado. As vozes ${vozesFalharam.join(", ")} não vieram agora e serão baixadas no primeiro uso.`
+        : "Modelo e vozes baixados. Pronto: o Phonon pode ser usado nas tomadas.",
+    );
+  } catch (err) {
+    $("phonon-situacao").textContent = err instanceof Error ? err.message : String(err);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Baixar do Hugging Face";
+    prog.hidden = true;
+  }
+});
+$("phonon-apagar").addEventListener("click", async () => {
+  await apagarArquivos();
+  await mostrarArquivosPhonon("Arquivos do Phonon apagados deste navegador.");
+});
+
 montarTomada("a");
 montarTomada("b");
 preencher("a");
 preencher("b");
+
+montarTema();
