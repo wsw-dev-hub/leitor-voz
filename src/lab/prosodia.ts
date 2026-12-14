@@ -238,9 +238,9 @@ export async function falar(
   for (const seg of segmentos) {
     const st: EfeitoEstilo = (seg.style && !seg.freeStyle && ESTILOS[seg.style]) || {};
     const ganho = (st.ganho ?? 0) * a.contraste;
-    const regras = (ipa: string, texto?: string) => {
+    const regras = (ipa: string, texto?: string, voz?: string) => {
       if (brasileiro >= 1) for (const t of tracosDePortugal(ipa)) corrigidos.add(t.traco.replace(/ \(.*$/, ""));
-      return aplicarRegras(ipa, { vogais: a.vogais, sotaque: a.sotaque, brasileiro, kokoro, fimLongo: kokoro && a.doador === "em_santa" && a.expressividade + (st.peso ?? 0) > 0.05 }, texto);
+      return aplicarRegras(ipa, { vogais: a.vogais, sotaque: a.sotaque, brasileiro, kokoro, fimLongo: kokoro && a.doador === "em_santa" && a.expressividade + (st.peso ?? 0) > 0.05, voz }, texto);
     };
     const params: ParamsFrase = tipo === "phonon"
       ? {

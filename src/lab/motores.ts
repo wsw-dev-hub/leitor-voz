@@ -29,8 +29,8 @@ export function configurarOrt(): { threads: number; isolado: boolean } {
 /** Parâmetros que o motor de prosódia passa para cada frase. */
 export interface ParamsFrase {
   vel: number; // 1 = velocidade original
-  /** Ajustes de pronúncia aplicados nos fonemas (vogais, sotaque). */
-  regras?: (ipa: string, texto?: string) => string;
+  /** Ajustes de pronúncia aplicados nos fonemas (vogais, sotaque). `voz`: arquivo da voz Kokoro que fala. */
+  regras?: (ipa: string, texto?: string, voz?: string) => string;
   /** Ajuste na escrita antes dos fonemas (exceções de pronúncia). */
   escrita?: (texto: string) => string;
   /** Kokoro: dB a tirar do chiado agudo depois do t em "tu", "to", "tó" (0 = desligado). */
@@ -132,7 +132,7 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
       }
       const escrito = p.escrita ? p.escrita(texto) : texto;
       const bruto = ipa(escrito);
-      let fonemas = kokoroDeIpa(p.regras ? p.regras(bruto, escrito) : bruto);
+      let fonemas = kokoroDeIpa(p.regras ? p.regras(bruto, escrito, voz.arquivo) : bruto);
       if (p.alongarFim) fonemas = fonemas.replace(/([.!…])([ˑ˸]?)$/u, (_, a: string, b: string) => a + (b ? DOBRO : MEIO_LONGO));
       const nAlvo = idsKokoro(fonemas, VOCAB as Record<string, number>).length;
       const tokens = tokensKokoro(fonemas).slice(0, nAlvo);
@@ -176,7 +176,7 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
   function fonemasDe(texto: string, p: ParamsFrase): string {
     const escrito = p.escrita ? p.escrita(texto) : texto;
     const bruto = ipa(escrito);
-    return kokoroDeIpa(p.regras ? p.regras(bruto, escrito) : bruto);
+    return kokoroDeIpa(p.regras ? p.regras(bruto, escrito, voz.arquivo) : bruto);
   }
   /**
    * Lista em partes (ver lista.ts): cada parte é gerada junto com a anterior e a seguinte (vizinhas

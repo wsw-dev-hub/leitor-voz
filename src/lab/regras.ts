@@ -333,6 +333,20 @@ export function oiAbertoTonico(p: string): string {
     .replace(/ˈɔɪ/u, `ˈɔ${MEIO_LONGO}ɪ`);
 }
 
+/**
+ * "estoico", "estoica", "estoicos", "estoicas" na voz Santa brasileira (pm_santa): o "ói" fica com o som
+ * único do modelo, o mesmo de quando a pronúncia brasileira está desligada, sem a montagem de
+ * oiAbertoTonico. Escolhido de ouvido na comparação de 14/12/2026 (amostra "santa pura — sem a regra").
+ * Só nessa voz e só nessas palavras: "estoicismo" não tem "ói" forte; heroico, joia, herói e as outras
+ * vozes continuam com oiAbertoTonico.
+ */
+export const VOZ_OI_DO_MODELO = "pm_santa";
+const ESTOICO = /^est[oó]ic[oa]s?$/u;
+
+export function oiDoModelo(escrita: string, voz?: string): boolean {
+  return voz === VOZ_OI_DO_MODELO && ESTOICO.test(escrita.toLowerCase().replace(/[^\p{L}]/gu, ""));
+}
+
 export function iAntesDeZ(p: string): string {
   const t = p.indexOf("ˈ");
   if (t <= 0) return p;
@@ -393,7 +407,7 @@ function queDoPorQue(palavras: string[], escritas: Map<number, string>, kokoro: 
   }
 }
 
-export function pronunciaBrasileira(ipa: string, nivel: number, texto?: string, opcoes: { kokoro?: boolean; fimLongo?: boolean } = {}): string {
+export function pronunciaBrasileira(ipa: string, nivel: number, texto?: string, opcoes: { kokoro?: boolean; fimLongo?: boolean; voz?: string } = {}): string {
   if (nivel < 1) return ipa;
   const palavras = ipa.split(" ");
   const escritas = palavrasEscritas(palavras, texto);
@@ -423,7 +437,7 @@ export function pronunciaBrasileira(ipa: string, nivel: number, texto?: string, 
       // como em Portugal). O "lj" (som de lh) fica como está.
       p = p.replace(/([^aeiouɐɛɔæyʊɪlˈˌ])jˈ/gu, "$1iˈ");
       // antes do "i" de "nós" → "nóis" (abaixo), que fica como já estava
-      if (opcoes.kokoro) p = oiAbertoTonico(p);
+      if (opcoes.kokoro && !oiDoModelo(escrita, opcoes.voz)) p = oiAbertoTonico(p);
       // "i" antes do s final da sílaba forte: "três" → "treis", "nós" → "nóis", "faz" → "faiz";
       // "mas" → "mais". Em Portugal não existe esse "i".
       p = p.replace(/ˈ([aeɛoɔu])([szʃʒ])([,.!?;:…]*)$/u, "ˈ$1ɪ$2$3").replace(/^ma([szʃʒ])([,.!?;:…]*)$/u, "maɪ$1$2");
@@ -592,10 +606,12 @@ export interface RegrasPronuncia {
    * com o dobro, 65 ms e 3–7 dB, sem passar do que já se ouve com Michael.
    */
   fimLongo?: boolean;
+  /** Kokoro: arquivo da voz que fala (ex.: "pm_santa"). Algumas regras valem só para uma voz (ver oiDoModelo). */
+  voz?: string;
 }
 
 export function aplicarRegras(ipa: string, r: RegrasPronuncia, texto?: string): string {
-  return pronunciaBrasileira(aplicarSotaque(ajustarVogais(ipa, Math.round(r.vogais)), r.sotaque), Math.round(r.brasileiro ?? 0), texto, { kokoro: r.kokoro, fimLongo: r.fimLongo });
+  return pronunciaBrasileira(aplicarSotaque(ajustarVogais(ipa, Math.round(r.vogais)), r.sotaque), Math.round(r.brasileiro ?? 0), texto, { kokoro: r.kokoro, fimLongo: r.fimLongo, voz: r.voz });
 }
 
 /** Divide uma frase em partes normais e partes com *ênfase* (marcadas com asteriscos). */
