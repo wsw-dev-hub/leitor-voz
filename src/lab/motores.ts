@@ -1,6 +1,6 @@
 // Motores de voz que rodam no navegador: Kokoro e Piper (ambos ONNX, via onnxruntime-web).
 import * as ort from "onnxruntime-web/wasm";
-import { entonarPergunta, fimAudivel, transferirTom } from "./entonacao";
+import { entonarPergunta, fimAudivel, tonicaNaUltima, transferirTom } from "./entonacao";
 // Carregador e binário do onnxruntime como arquivos próprios: as threads extras precisam abrir o
 // carregador do onnxruntime (e não o script deste worker, que é o que acontece com o pacote embutido).
 import ortMjs from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
@@ -39,6 +39,11 @@ export interface ParamsFrase {
   chiadoFinal?: number;
   /** Kokoro: pergunta de sim/não — semitons que o tom sobe na última tônica (0 = como o modelo faz). */
   pergunta?: number;
+  /** Kokoro, pergunta de sim/não (voz Santa): acento principal na última palavra, tempo da tônica
+   * corrigido na proparoxítona e na confirmação ("…, né?"). */
+  perguntaSanta?: boolean;
+  /** Kokoro: pergunta alternativa ("café ou chá?") — sobe na tônica antes do último "ou". */
+  alternativa?: boolean;
   /** Kokoro: afirmação; se o fim que se ouve ficar alto, gera de novo com o ponto final mais longo. */
   fechar?: boolean;
   /** Kokoro: pontuação final 50% mais longa (uso interno de `fechar`). */
@@ -133,6 +138,7 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
       const escrito = p.escrita ? p.escrita(texto) : texto;
       const bruto = ipa(escrito);
       let fonemas = kokoroDeIpa(p.regras ? p.regras(bruto, escrito, voz.arquivo) : bruto);
+      if (p.perguntaSanta && (p.pergunta ?? 0) > 0) fonemas = tonicaNaUltima(fonemas);
       if (p.alongarFim) fonemas = fonemas.replace(/([.!…])([ˑ˸]?)$/u, (_, a: string, b: string) => a + (b ? DOBRO : MEIO_LONGO));
       const nAlvo = idsKokoro(fonemas, VOCAB as Record<string, number>).length;
       const tokens = tokensKokoro(fonemas).slice(0, nAlvo);
@@ -154,7 +160,11 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
       }
       if (inicio) {
         if ((p.soproT ?? 0) > 0) audio = suavizarSoproT(audio, 24000, tokens, inicio, p.soproT!);
-        if ((p.pergunta ?? 0) > 0) audio = entonarPergunta(audio, 24000, tokens, inicio, p.pergunta!);
+        if ((p.pergunta ?? 0) > 0) {
+          const iou = p.alternativa ? fonemas.lastIndexOf(" ow ") : -1;
+          const ate = iou > 0 ? tokensKokoro(fonemas.slice(0, iou)).length : undefined;
+          audio = entonarPergunta(audio, 24000, tokens, inicio, p.pergunta!, { ate, corrigirTempo: p.perguntaSanta });
+        }
         // (tokens cortados no limite do modelo: a última vogal não está neles)
         const kv = tokens.length === tokensKokoro(fonemas).length ? vogalFinalAlongada(fonemas, tokens) : null;
         if (kv !== null && (p.chiadoFinal ?? 0) > 0) audio = tirarChiadoFinal(audio, 24000, inicio[kv], p.chiadoFinal!);

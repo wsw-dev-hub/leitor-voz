@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alturas, ehPerguntaSimNao, entonarPergunta, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, transferirTom } from "./entonacao";
+import { alturas, ehPerguntaAlternativa, ehPerguntaSimNao, entonarPergunta, perguntaDaSanta, virgulaAuxiliar, VOZ_SANTA, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, tonicaNaUltima, transferirTom } from "./entonacao";
 
 describe("pergunta de sim/não", () => {
   it("reconhece sim/não e deixa de fora o que/quem/onde/quando/como/por que/qual/quanto", () => {
@@ -190,4 +190,64 @@ describe("tom do fim que se ouve", () => {
     expect(fimAudivel(voz(sr, (i) => (i < 0.8 * sr ? 120 : 125)), sr)!).toBeGreaterThan(-1);
     expect(fimAudivel(voz(sr, (i) => (i < 0.8 * sr ? 120 : 70)), sr)!).toBeLessThan(-8);
   });
+});
+
+describe("tonicaNaUltima (pergunta)", () => {
+  it.each([
+    ["ˌeli estˌa?", "ˌeli estˈa?"],
+    ["ˈisʊ ɛ?", "ˈisʊ ˈɛ?"],
+    ["ˌeli foɪ?", "ˌeli fˈoɪ?"],
+    ["tAŋ?", "tˈAŋ?"],
+    ["ˌelis sɐ̃ʊ̃?", "ˌelis sˈɐ̃ʊ̃?"],
+    ["seɾˌa?", "seɾˈa?"],
+    ["ɛ ˈisʊ, nˌɐ̃ʊ̃ ɛ?", "ɛ ˈisʊ, nˌɐ̃ʊ̃ ˈɛ?"],
+    ["i vosˈe?", "i vosˈe?"],
+    ["mIs por kˈeˑ?ˑ", "mIs por kˈeˑ?ˑ"],
+    ["vosˌe vˈAŋ ˌamɐ̃ɲˈɐ̃, nˈɛ?", "vosˌe vˈAŋ ˌamɐ̃ɲˈɐ̃, nˈɛ?"],
+  ])("%s → %s", (de, para) => expect(tonicaNaUltima(de)).toBe(para));
+});
+
+describe("ehPerguntaAlternativa", () => {
+  it.each([
+    ["Você quer café ou chá?", true],
+    ["A aula é hoje ou amanhã?", true],
+    ["Você vai, ou fica?", true],
+    ["Você vem ou não?", false],
+    ["Ou você vem?", false],
+    ["Você vem amanhã?", false],
+    ["Onde fica a sala, a primeira ou a segunda?", false],
+    ["Café ou chá.", false],
+  ])("%s → %s", (f, esperado) => expect(ehPerguntaAlternativa(f as string)).toBe(esperado));
+});
+
+describe("ajustes de pergunta só na voz Santa", () => {
+  it("Santa com a subida ligada: sim; outra voz ou subida desligada: não", () => {
+    expect(perguntaDaSanta(VOZ_SANTA, 8)).toBe(true);
+    expect(perguntaDaSanta("kokoro-alex", 8)).toBe(false);
+    expect(perguntaDaSanta("piper-cadu", 8)).toBe(false);
+    expect(perguntaDaSanta(VOZ_SANTA, 0)).toBe(false);
+    expect(perguntaDaSanta(undefined, 8)).toBe(false);
+  });
+  it("o id existe no catálogo de vozes", async () => {
+    const { VOZES } = await import("./catalogo");
+    expect(VOZES.some((v) => v.id === VOZ_SANTA)).toBe(true);
+  });
+});
+
+describe("virgulaAuxiliar (pergunta longa)", () => {
+  it.each([
+    ["Você acha que a gente consegue terminar a coreografia inteira antes da apresentação de sábado?", "Você acha que a gente consegue terminar a coreografia inteira, antes da apresentação de sábado?"],
+    ["Vocês conseguiram praticar a sequência completa em casa durante a semana?", "Vocês conseguiram praticar a sequência completa em casa, durante a semana?"],
+    ["Será que a gente consegue ensaiar mais uma vez antes do intervalo?", "Será que a gente consegue ensaiar mais uma vez, antes do intervalo?"],
+    ["Alguém pode me ajudar a guardar os colchonetes depois da aula?", "Alguém pode me ajudar a guardar os colchonetes, depois da aula?"],
+    ["Você acha que a gente consegue terminar antes do fim?", "Você acha que a gente consegue terminar, antes do fim?"],
+    ["Alguém pode me ajudar a guardar os colchonetes *depois da aula*?", "Alguém pode me ajudar a guardar os colchonetes, *depois da aula*?"],
+    // ficam como estão
+    ["Vocês sabem se o teatro vai estar aberto para o ensaio geral de sexta-feira?", null],
+    ["Você prefere fazer o aquecimento agora ou depois da explicação dela?", null],
+    ["Você chegou antes da aula?", null],
+    ["Depois de tudo isso, você ainda quer ensaiar antes da apresentação?", null],
+    ["Você consegue terminar a sequência antes da aula?", null],
+    ["Vocês querem ensaiar a coreografia inteira de novo durante?", null],
+  ])("%s", (de, para) => expect(virgulaAuxiliar(de as string)).toBe((para ?? de) as string));
 });

@@ -31,7 +31,89 @@ export function ehPerguntaSimNao(frase: string): boolean {
   return true;
 }
 
+/** Pergunta alternativa ("Você quer café ou chá?"): "ou" entre as opções, no último trecho entre
+ * vírgulas. "Você vem ou não?" e "Ou você vem?" continuam de sim/não. */
+/** Id da voz Santa no catálogo: os ajustes de pergunta abaixo só valem para ela. */
+export const VOZ_SANTA = "kokoro-santa";
+
+/** A pergunta recebe os ajustes da voz Santa? (voz Santa e subida da pergunta ligada) */
+export function perguntaDaSanta(voz: string | undefined, subidaPergunta: number): boolean {
+  return voz === VOZ_SANTA && subidaPergunta > 0;
+}
+
+/** Começo de adjunto de tempo no fim da frase: "antes de/do/da/dos/das", "depois de/…", "durante". */
+const ADJUNTO_DE_TEMPO = /\s+(?=\*?(?:antes|depois)\s+d(?:e|o|a|os|as)\s|\*?durante\s)/giu;
+/** Palavra antes do adjunto que não aceita vírgula depois ("agora ou depois da aula"). */
+const SEM_VIRGULA_DEPOIS = new Set(["ou", "e", "nem", "mas", "que", "se", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "a", "o", "as", "os", "para", "por", "com", "sem", "até"]);
+
+/**
+ * Pergunta longa (10 palavras ou mais) sem pausa marcada: vírgula auxiliar antes do adjunto de tempo do
+ * fim, com pelo menos 5 palavras antes e 3 depois ("…a coreografia inteira, antes da apresentação de
+ * sábado?"). Só no texto que vai para a voz: o texto do usuário não muda. Sem adjunto que sirva, a frase
+ * fica como está.
+ */
+export function virgulaAuxiliar(frase: string): string {
+  if (/[,;:—–(]/u.test(frase)) return frase;
+  const palavras = (t: string) => t.replace(/\*/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (palavras(frase).length < 10) return frase;
+  let pos = -1;
+  for (const m of frase.matchAll(ADJUNTO_DE_TEMPO)) {
+    const antes = palavras(frase.slice(0, m.index));
+    if (antes.length >= 5 && palavras(frase.slice(m.index)).length >= 3 && !SEM_VIRGULA_DEPOIS.has(antes[antes.length - 1].toLowerCase())) pos = m.index!;
+  }
+  return pos < 0 ? frase : frase.slice(0, pos) + "," + frase.slice(pos);
+}
+
+export function ehPerguntaAlternativa(frase: string): boolean {
+  if (!ehPerguntaSimNao(frase)) return false;
+  const ultimo = frase.replace(/\*/g, "").split(/[,;:—–]+/u).pop() ?? "";
+  return /\s+ou\s+(?!não(?![\p{L}]))\S/iu.test(ultimo);
+}
+
 const VOGAIS = "aeiouɐɛɔæyʊɪWAIOYQ";
+
+/**
+ * Pergunta: a última palavra leva o acento principal. O gerador de fonemas deixa sem acento, ou só
+ * com o secundário, "está", "estão", "estou", "será", "é", "foi", "tem", "são" no fim da frase; sem o
+ * "ˈ" a subida caía na palavra de antes ("ISso é?", "É ISso, não é?") ou não acontecia ("Ele foi?",
+ * "Tem?"). Palavra com secundário: ele vira principal. Monossílabo sem acento: o principal entra antes
+ * da vogal. Palavra de 2 ou mais sílabas sem acento fica como está.
+ */
+export function tonicaNaUltima(f: string): string {
+  const m = /([^\s,.!?;:…ˑ˸]+)([\s,.!?;:…ˑ˸]*)$/u.exec(f);
+  if (!m) return f;
+  let w = m[1];
+  if (w.includes("ˈ")) return f;
+  if (w.includes("ˌ")) {
+    const i = w.lastIndexOf("ˌ");
+    w = w.slice(0, i) + "ˈ" + w.slice(i + 1);
+  } else {
+    // núcleos: vogais seguidas (ditongo, com til entre elas) contam como um
+    const nucleos = w.replace(/[\u0300-\u036f\u200c]/gu, "").match(new RegExp(`[${VOGAIS}]+`, "gu")) ?? [];
+    if (nucleos.length !== 1) return f;
+    const i = w.search(new RegExp(`[${VOGAIS}]`, "u"));
+    w = w.slice(0, i) + "ˈ" + w.slice(i);
+  }
+  return f.slice(0, m.index) + w + m[2];
+}
+
+/** Sílabas depois da última tônica e se a palavra dela vem logo depois de vírgula ("…, né?"). */
+function formaDaTonica(tokens: string[]): { nucleos: number; confirmacao: boolean } {
+  const k = tokens.lastIndexOf("ˈ");
+  if (k < 0) return { nucleos: 0, confirmacao: false };
+  let j = k + 1;
+  while (j < tokens.length && (VOGAIS.includes(tokens[j]) || tokens[j] === "̃")) j++;
+  let nucleos = 0, antes = false;
+  for (let i = j; i < tokens.length && !" .?!,;:…".includes(tokens[i]); i++) {
+    const v = VOGAIS.includes(tokens[i]);
+    if (v && !antes) nucleos++;
+    antes = v;
+  }
+  let w = k - 1;
+  while (w >= 0 && !" .?!,;:…".includes(tokens[w])) w--;
+  while (w >= 0 && tokens[w] === " ") w--;
+  return { nucleos, confirmacao: nucleos === 0 && w >= 0 && ",;:".includes(tokens[w]) };
+}
 /** Deslocamento máximo do tom (semitons). O fim de afirmação do modelo vai a ~70 Hz ("che-GOU" cai de
  * 150 para 70 Hz); levar isso ao alto da pergunta pede ~17 semitons. */
 const LIMITE_ST = 20;
@@ -285,6 +367,16 @@ const COMPENSA_DECLINACAO = 0.4;
 const FOLGA_PICO = 3;
 /** Sem pico anterior (pergunta de uma palavra: "Vem?"), o alto fica isto acima da mediana. */
 const MINIMO_SOBRE_MEDIANA = 3;
+/** O som sai antes do que as durações do modelo dizem (medido: 45–120 ms na vogal tônica da pergunta). */
+const AVANCO_S = 0.06;
+/** Confirmação ("…, né?") com menos que isto de voz (quadros de 5 ms) depois da tônica: a tônica já
+ * tinha terminado quando as durações diziam que começava. */
+const VOZ_MIN_TONICA = 12;
+/** Pergunta alternativa: tempo para o tom voltar ao do modelo depois da 1ª opção, e o quanto (semitons
+ * abaixo da mediana) a última opção pode descer. Sem eles o tom caía de uma vez no fim da 1ª opção
+ * ("ca-FÉ" 223 → 114 Hz em 10 ms) e a última opção terminava rouca (57–66 Hz). */
+const RAMPA_ALTERNATIVA_S = 0.12;
+const PISO_ALTERNATIVA = 6;
 /** O alto fica no máximo isto (semitons) acima do ponto mais agudo que a própria frase já tinha. */
 const ACIMA_DO_TOPO = 3;
 /** Antes da tônica, só os picos acima do alto − FOLGA_PICO são contidos (joelho suave de até 1 st). */
@@ -303,16 +395,25 @@ const JOELHO = 1;
  *    desce até a mediana (já na 1ª); oxítona ("chegou", "amanhã") chega ao alto aos 70% da sílaba e
  *    termina lá. Até 20 semitons para cima (8 para baixo antes da tônica); a duração não muda.
  */
-export function entonarPergunta(x: Float32Array, sr: number, tokens: string[], inicio: number[], subida: number): Float32Array {
+export function entonarPergunta(x: Float32Array, sr: number, tokens: string[], inicio: number[], subida: number, opcoes: { ate?: number; corrigirTempo?: boolean } = {}): Float32Array {
   if (!(subida > 0)) return x;
-  const reg = regiaoDaTonica(tokens, inicio);
-  if (!reg) return x;
+  const { ate, corrigirTempo = false } = opcoes;
+  // pergunta alternativa: a tônica é a última antes do "ou" (token `ate`)
+  const tk = ate !== undefined ? tokens.slice(0, ate) : tokens;
+  const reg0 = regiaoDaTonica(tk, inicio);
+  if (!reg0) return x;
+  // Correção do tempo, só onde a subida saía do lugar: proparoxítona ("MÚ-si-ca", "SÁ-ba-do": o alto
+  // planejado caía depois do fim da voz da tônica) e confirmação depois de vírgula ("…, né?"). Nas
+  // outras palavras o áudio não muda.
+  const { nucleos, confirmacao } = corrigirTempo ? formaDaTonica(tk) : { nucleos: 0, confirmacao: false };
+  const avanco = nucleos >= 2 || confirmacao ? Math.round(AVANCO_S * sr) : 0;
+  const reg = { tA: Math.max(0, reg0.tA - avanco), tP: reg0.tP !== null ? reg0.tP - avanco : null, tAnterior: reg0.tAnterior !== null ? Math.max(0, reg0.tAnterior - avanco) : null };
   const hop = Math.round(sr / 200);
   const clareza = new Float32Array(Math.floor(x.length / hop) + 1);
   const f0 = alturas(x, sr, hop, clareza);
   const st = (f: number) => 12 * Math.log2(f / 100);
-  const { tA } = reg;
-  const qA = Math.round(tA / hop);
+  let tA = reg.tA;
+  let qA = Math.round(tA / hop);
   // fim da voz: o do trecho com voz que vem da tônica. Pausas de até 100 ms (fechamento de consoante:
   // o "g" de "chegou", o "dj" de "verdade") continuam a palavra, se depois delas houver voz por pelo
   // menos 15 ms; um quadro solto de ruído no fim não conta.
@@ -328,13 +429,31 @@ export function entonarPergunta(x: Float32Array, sr: number, tokens: string[], i
     if (g >= f0.length || g - r > 20) break;
     q = g;
   }
-  const tE = ultimo * hop;
+  let tE = ultimo * hop;
+  // alternativa: o trecho refeito termina antes do "ou" (a última opção desce, como o modelo faz)
+  if (ate !== undefined && ate < inicio.length) tE = Math.min(tE, inicio[ate] - avanco);
+  // confirmação quase sem voz depois de tA: a tônica é o último trecho com voz (até 250 ms antes)
+  let ancorada = false;
+  if (confirmacao) {
+    let voz = 0;
+    for (let k = qA; k <= ultimo && k < f0.length; k++) if (f0[k] > 0) voz++;
+    if (voz < VOZ_MIN_TONICA) {
+      let k = Math.min(ultimo, f0.length - 1);
+      while (k > 0 && k > qA - 50 && !(f0[k] > 0)) k--;
+      if (f0[k] > 0 && k > qA - 50) {
+        tE = k * hop;
+        tA = Math.max(0, tE - Math.round(0.15 * sr));
+        qA = Math.round(tA / hop);
+        ancorada = true;
+      }
+    }
+  }
   if (tE <= tA) return x;
-  const oxitona = reg.tP === null || reg.tP >= tE;
+  const oxitona = reg.tP === null || reg.tP >= tE || ancorada;
   const tP = oxitona ? tA + 0.7 * (tE - tA) : reg.tP!;
   // oxítona: a subida já começa na sílaba de antes ("jan↗-TAR↗", "a-ma↗-NHÃ↗"), que em frase longa
   // ainda tem voz clara (a tônica final sai rouca e aceita pouca subida)
-  const tR = oxitona && reg.tAnterior !== null ? Math.max(reg.tAnterior, tA - 0.25 * sr) : tA;
+  const tR = oxitona && reg.tAnterior !== null ? Math.min(tA, Math.max(reg.tAnterior, tA - 0.25 * sr)) : tA;
   // 1) declinação: reta (mínimos quadrados) do tom antes da tônica
   const antes: [number, number][] = [];
   for (let k = 0; k < qA; k++) if (f0[k] > 0) antes.push([k * hop, st(f0[k])]);
@@ -380,6 +499,22 @@ export function entonarPergunta(x: Float32Array, sr: number, tokens: string[], i
     if (!f0[k]) continue;
     d[k] = t < tR ? Math.max(-8, Math.min(LIMITE_ST, antesAlvo(st(f0[k]), t) - st(f0[k]))) : Math.max(0, Math.min(LIMITE_ST, Math.max(alvo(Math.min(t, tE)), t < tA ? antesAlvo(st(f0[k]), t) : -Infinity) - st(f0[k])));
   }
+  // alternativa: depois da 1ª opção o deslocamento volta a zero aos poucos, e a última opção não desce
+  // abaixo do piso (só sobe; buracos da medição ficam como estão)
+  let fimAlternativa = tE;
+  if (ate !== undefined) {
+    let kE = Math.min(f0.length - 1, Math.round(tE / hop));
+    while (kE > 0 && !(f0[kE] > 0)) kE--;
+    let kF = f0.length - 1;
+    while (kF > kE && !(f0[kF] > 0)) kF--;
+    fimAlternativa = kF * hop;
+    const dE = d[kE], piso = M - PISO_ALTERNATIVA;
+    for (let k = kE + 1; k <= kF; k++) {
+      if (!(f0[k] > 0)) continue;
+      const rampa = Math.max(0, 1 - ((k - kE) * hop) / (RAMPA_ALTERNATIVA_S * sr));
+      d[k] = Math.max(0, dE * rampa, Math.min(LIMITE_ST, piso - st(f0[k])));
+    }
+  }
   for (let k = 1; k < d.length; k++) if (!f0[k] && k * hop >= tA) d[k] = d[k - 1];
   // suaviza: ±50 ms antes da tônica (só a forma geral; um quadro medido errado não vira salto),
   // ±15 ms da tônica em diante (a subida tem de ser rápida)
@@ -411,7 +546,7 @@ export function entonarPergunta(x: Float32Array, sr: number, tokens: string[], i
     k = j;
   }
   const hz = (v: number) => 100 * Math.pow(2, v / 12);
-  const fimVoz = tE + 0.02 * sr;
+  const fimVoz = Math.max(tE, fimAlternativa) + 0.02 * sr;
   const r0 = Math.max(0, Math.round(t0 - 0.02 * sr));
   return mudarTom(x, sr, marcas, (t) => {
     if (t > fimVoz) return 0;

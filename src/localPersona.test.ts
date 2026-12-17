@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PREDEFINICOES } from "./lab/ajustes";
 import { novaPersona } from "../shared/persona";
-import { ajustesDaPersona, sotaqueDaPersona } from "./localPersona";
+import { ajustesDaPersona, sotaqueDaPersona, VOZ_LOCAL_PADRAO } from "./localPersona";
+import { VOZ_SANTA } from "./lab/entonacao";
+import { PERSONAS_PADRAO } from "../shared/persona";
 
 describe("persona → voz local", () => {
   const ref = PREDEFINICOES.find((p) => p.id === "referencia")!.ajustes;
@@ -49,5 +51,14 @@ describe("ajustes manuais da voz local", () => {
   });
   it("vazio = automático", () => {
     expect(ajustesDaPersona(novaPersona({ ajustesLocais: {} }))).toEqual(ajustesDaPersona(novaPersona()));
+  });
+});
+
+describe("voz Santa nas personas (ajustes de pergunta)", () => {
+  it("a voz padrão do app é a mesma que os ajustes de pergunta usam", () => {
+    expect(VOZ_LOCAL_PADRAO).toBe(VOZ_SANTA);
+  });
+  it("personas padrão com voz automática chegam ao motor com a Santa", () => {
+    for (const p of PERSONAS_PADRAO.filter((x) => x.motor === "local" && !x.voz)) expect(ajustesDaPersona(p).voz).toBe(VOZ_SANTA);
   });
 });

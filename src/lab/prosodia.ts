@@ -1,7 +1,7 @@
 // Motor de prosódia: texto marcado → frases → motor de voz, com velocidade por trecho, tom,
 // expressividade, pausas calculadas, volume por emoção e contagem alinhada ao pulso (BPM).
 import { LISTA_ABRE, LISTA_FECHA, parseMarkup } from "../../shared/markup";
-import { ehPerguntaSimNao } from "./entonacao";
+import { ehPerguntaAlternativa, ehPerguntaSimNao, perguntaDaSanta, virgulaAuxiliar } from "./entonacao";
 import type { Ajustes } from "./ajustes";
 import { aparar, concatenar, finalizar, nitidezS, reforcarFinal, silencio, timbre, volume } from "./audio";
 import { aplicarRegras, lerPronuncias, ortografiaBrasileira, partesComEnfase, tracosDePortugal, trocarPalavras } from "./regras";
@@ -323,9 +323,20 @@ export async function falar(
         }
         if (st.pont && /[.!?]$/.test(f)) f = f.replace(/[.!?]+$/, st.pont);
         const fim = f.replace(/\*/g, "").slice(-1);
+        // pergunta de sim/não: o tom sobe na última tônica (só no último pedaço, que tem o "?")
+        const pergunta = kokoro && (a.subidaPergunta ?? 0) > 0 && ehPerguntaSimNao(f) ? a.subidaPergunta : 0;
+        if (pergunta) corrigidos.add("entonação de pergunta");
+        // voz Santa: acento na última palavra, tempo da tônica e pergunta alternativa (sobe na 1ª opção)
+        const perguntaSanta = !!pergunta && perguntaDaSanta(a.voz, pergunta);
+        const alternativa = perguntaSanta && ehPerguntaAlternativa(f);
+        if (alternativa) corrigidos.add("pergunta alternativa");
+        // voz Santa, pergunta longa: vírgula auxiliar antes do adjunto de tempo do fim (só no texto lido;
+        // no suspense as vírgulas dividem a frase, então fica sem)
+        const lido = perguntaSanta && !alternativa && !st.rallentando ? virgulaAuxiliar(f) : f;
+        if (lido !== f) corrigidos.add("vírgula auxiliar na pergunta longa");
         // Pedaços da frase: palavras com *ênfase* e, no suspense, as partes entre vírgulas
         const pedacos: { texto: string; vel: number; ganho: number; pausaAntes: number }[] = [];
-        for (const parte of partesComEnfase(f)) {
+        for (const parte of partesComEnfase(lido)) {
           if (!/[\p{L}\p{N}]/u.test(parte.texto)) continue;
           if (parte.enfase) {
             pedacos.push({ texto: parte.texto, vel: 1 - 0.12 * a.enfase, ganho: 2.5 * a.enfase, pausaAntes: 140 * a.enfase });
@@ -338,15 +349,12 @@ export async function falar(
           });
         }
         const fons: string[] = [];
-        // pergunta de sim/não: o tom sobe na última tônica (só no último pedaço, que tem o "?")
-        const pergunta = kokoro && (a.subidaPergunta ?? 0) > 0 && ehPerguntaSimNao(f) ? a.subidaPergunta : 0;
-        if (pergunta) corrigidos.add("entonação de pergunta");
         for (const [ip, pd] of pedacos.entries()) {
           if (pd.pausaAntes) partes.push(silencio(pd.pausaAntes * fatorPausa, sr));
           const ultimo = ip === pedacos.length - 1;
           // afirmação (".") que não desce no fim, como as enumerações: o tom fecha na última tônica
           const fechar = kokoro && ultimo && !pergunta && (fim === "." || /[\p{L}\p{N}]/u.test(fim));
-          const { audio, fonemas, fechou } = await motor.gerar(pd.texto, { ...params, vel: params.vel * pd.vel, pergunta: ultimo ? pergunta : 0, fechar });
+          const { audio, fonemas, fechou } = await motor.gerar(pd.texto, { ...params, vel: params.vel * pd.vel, pergunta: ultimo ? pergunta : 0, perguntaSanta, alternativa, fechar });
           if (fechou) corrigidos.add("fim de afirmação fechado");
           fons.push(fonemas);
           // o "s" do Kokoro puxa para "ch"; as vozes Piper (locutores brasileiros) não precisam
