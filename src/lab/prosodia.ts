@@ -1,7 +1,7 @@
 // Motor de prosódia: texto marcado → frases → motor de voz, com velocidade por trecho, tom,
 // expressividade, pausas calculadas, volume por emoção e contagem alinhada ao pulso (BPM).
 import { LISTA_ABRE, LISTA_FECHA, parseMarkup } from "../../shared/markup";
-import { ehPerguntaAlternativa, ehPerguntaSimNao, perguntaDaSanta, virgulaAuxiliar } from "./entonacao";
+import { ehPerguntaAlternativa, ehPerguntaSimNao, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar } from "./entonacao";
 import type { Ajustes } from "./ajustes";
 import { aparar, concatenar, finalizar, nitidezS, reforcarFinal, silencio, timbre, volume } from "./audio";
 import { aplicarRegras, lerPronuncias, ortografiaBrasileira, partesComEnfase, tracosDePortugal, trocarPalavras } from "./regras";
@@ -330,10 +330,14 @@ export async function falar(
         const perguntaSanta = !!pergunta && perguntaDaSanta(a.voz, pergunta);
         const alternativa = perguntaSanta && ehPerguntaAlternativa(f);
         if (alternativa) corrigidos.add("pergunta alternativa");
+        // voz Santa, exclamação ("!" sem "?", trecho sem estilo marcado): fim enérgico, +2 dB × contraste,
+        // reticências com o "!" lidas como "!" e a interjeição "ô" como "oh" (só no texto lido)
+        const exclamacao = kokoro && !pergunta && (!seg.style || seg.freeStyle) && exclamacaoDaSanta(a.voz, f);
+        if (exclamacao) corrigidos.add("exclamação com fim enérgico");
         // voz Santa, pergunta longa: vírgula auxiliar antes do adjunto de tempo do fim (só no texto lido;
         // no suspense as vírgulas dividem a frase, então fica sem)
-        const lido = perguntaSanta && !alternativa && !st.rallentando ? virgulaAuxiliar(f) : f;
-        if (lido !== f) corrigidos.add("vírgula auxiliar na pergunta longa");
+        const lido = exclamacao ? textoDaExclamacao(f) : perguntaSanta && !alternativa && !st.rallentando ? virgulaAuxiliar(f) : f;
+        if (lido !== f) corrigidos.add(exclamacao ? "pontuação ou interjeição da exclamação" : "vírgula auxiliar na pergunta longa");
         // Pedaços da frase: palavras com *ênfase* e, no suspense, as partes entre vírgulas
         const pedacos: { texto: string; vel: number; ganho: number; pausaAntes: number }[] = [];
         for (const parte of partesComEnfase(lido)) {
@@ -348,18 +352,37 @@ export async function falar(
             pedacos.push({ texto: t, vel: st.rallentando ? 1 - 0.07 * i : 1, ganho: 0, pausaAntes: st.rallentando && i > 0 ? (ultimo ? 450 : 250) : 0 });
           });
         }
+        let dividida = false;
+        if (exclamacao && pedacos.length) {
+          // a palavra em *ênfase* no fim deixava o "!" num pedaço sem letra, que não é lido: o "!" volta para ela
+          const ult = pedacos[pedacos.length - 1];
+          if (!/![»"”’)\]]*$/u.test(ult.texto)) ult.texto = ult.texto.replace(/[,.;:…]+$/u, "") + "!";
+          // a última oração (depois da última vírgula, 4 palavras ou mais) é gerada à parte, depois de uma
+          // pausa: na frase inteira, o fim enérgico não acontecia em toda frase longa
+          const t = pedacos[0].texto, i = t.lastIndexOf(", ");
+          if (pedacos.length === 1 && i > 0 && (t.slice(i + 2).match(/[\p{L}\p{N}]+/gu) ?? []).length >= 4) {
+            pedacos.splice(0, 1, { texto: t.slice(0, i + 1), vel: 1, ganho: 0, pausaAntes: 0 }, { texto: t.slice(i + 2), vel: 1, ganho: 0, pausaAntes: 200 });
+            dividida = true;
+          }
+        }
+        // +2 dB × contraste na exclamação; a curta (gerada entre duas frases de contexto) já sai 2–5 dB mais
+        // forte que antes só pela geração, e o ganho a mais a deixava até 7 dB acima da afirmação
+        const ultimaCurta = exclamacao && (motor.curta?.(pedacos[pedacos.length - 1].texto, { ...params, ...(dividida ? { contexto: false } : {}) }) ?? false);
+        const ganhoExclamacao = exclamacao && !ultimaCurta ? 2 * a.contraste : 0;
         const fons: string[] = [];
         for (const [ip, pd] of pedacos.entries()) {
           if (pd.pausaAntes) partes.push(silencio(pd.pausaAntes * fatorPausa, sr));
           const ultimo = ip === pedacos.length - 1;
           // afirmação (".") que não desce no fim, como as enumerações: o tom fecha na última tônica
-          const fechar = kokoro && ultimo && !pergunta && (fim === "." || /[\p{L}\p{N}]/u.test(fim));
-          const { audio, fonemas, fechou } = await motor.gerar(pd.texto, { ...params, vel: params.vel * pd.vel, pergunta: ultimo ? pergunta : 0, perguntaSanta, alternativa, fechar });
+          const fechar = kokoro && ultimo && !pergunta && !exclamacao && (fim === "." || /[\p{L}\p{N}]/u.test(fim));
+          // exclamação dividida na última vírgula: a última oração vai sem o contexto antes (só o de depois)
+          const fimEnergico = exclamacao && ultimo;
+          const { audio, fonemas, fechou } = await motor.gerar(pd.texto, { ...params, vel: params.vel * pd.vel, pergunta: ultimo ? pergunta : 0, perguntaSanta, alternativa, fechar, fimEnergico, ...(fimEnergico && dividida ? { contexto: false } : {}) });
           if (fechou) corrigidos.add("fim de afirmação fechado");
           fons.push(fonemas);
           // o "s" do Kokoro puxa para "ch"; as vozes Piper (locutores brasileiros) não precisam
           const limpo = kokoro && (a.nitidezS ?? 0) > 0 ? nitidezS(audio, sr, a.nitidezS) : audio;
-          partes.push(volume(aparar(limpo, sr), sr, ganho + pd.ganho, st.soprado));
+          partes.push(volume(aparar(limpo, sr), sr, ganho + pd.ganho + ganhoExclamacao, st.soprado));
         }
         // a última vogal da frase não fica sussurrada demais
         if (pedacos.length && (a.reforcoFinal ?? 0) > 0) partes[partes.length - 1] = reforcarFinal(partes[partes.length - 1], sr, a.reforcoFinal);

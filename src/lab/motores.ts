@@ -44,6 +44,9 @@ export interface ParamsFrase {
   perguntaSanta?: boolean;
   /** Kokoro: pergunta alternativa ("café ou chá?") — sobe na tônica antes do último "ou". */
   alternativa?: boolean;
+  /** Kokoro, exclamação (voz Santa): a frase é gerada com outra frase depois dela e cortada no "!", para
+   * o fim não sair com a descida e o sussurro de fim de fala (ver `fimEnergico` em gerar). */
+  fimEnergico?: boolean;
   /** Kokoro: afirmação; se o fim que se ouve ficar alto, gera de novo com o ponto final mais longo. */
   fechar?: boolean;
   /** Kokoro: pontuação final 50% mais longa (uso interno de `fechar`). */
@@ -66,6 +69,8 @@ export interface ParamsFrase {
 export interface Motor {
   sampleRate: number;
   gerar(texto: string, p: ParamsFrase): Promise<{ audio: Float32Array; fonemas: string; fechou?: boolean }>;
+  /** Kokoro: o texto vai pelo caminho da frase curta (gerada junto com a frase de contexto)? */
+  curta?(texto: string, p: ParamsFrase): boolean;
 }
 
 // ------------------------------------------------------------------ Kokoro
@@ -126,6 +131,10 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
   const sessao = kokoroSessao;
   const motor: Motor = {
     sampleRate: 24000,
+    curta(texto, p) {
+      if (p.contexto === false || !kokoroPorSom) return false;
+      return idsKokoro(fonemasDe(semPartes(texto), p), VOCAB as Record<string, number>).length < CONTEXTO_MIN_SONS;
+    },
     async gerar(texto, p) {
       if (texto.includes(PARTE_DE_LISTA)) {
         const partes = texto.split(PARTE_DE_LISTA).map((t) => t.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t));
@@ -145,16 +154,29 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
       // Frase curta (ver CONTEXTO): os sons vêm da frase gerada depois do contexto (como numa frase
       // média) e o contorno de tom vem da frase gerada sozinha (a forma da frase, a pontuação).
       const curta = p.contexto !== false && kokoroPorSom && nAlvo < CONTEXTO_MIN_SONS;
-      const sozinha = await sintetizar(fonemas, p);
+      // Exclamação da voz Santa (fimEnergico): no fim de tudo o que gera, o modelo desce o tom e sussurra a
+      // última sílaba, e o "!" saía igual ao ponto final. Gerada com a frase de contexto DEPOIS dela, a
+      // exclamação deixa de ser o fim da fala e o fim fica com voz, agudo e forte; o áudio é cortado no
+      // silêncio do "!" (pontoDeCorte) e o estilo é o da frase sozinha (nEstilo). Frase curta: o contexto
+      // vai antes e depois, e o contorno de tom continua vindo da frase gerada sozinha.
+      const n = tokens.length;
+      const comDepois = p.fimEnergico && !curta && kokoroPorSom ? await sintetizar(`${fonemas} ${CONTEXTO}`, p, nAlvo) : null;
+      const sozinha = comDepois?.inicio && comDepois.inicio[n] !== undefined
+        ? { audio: saidaSuave(comDepois.audio.slice(0, pontoDeCorte(comDepois.audio, comDepois.inicio[n - 1], comDepois.inicio[n]))), inicio: comDepois.inicio.slice(0, n) }
+        : await sintetizar(fonemas, p);
       let { audio } = sozinha;
       let inicio = sozinha.inicio;
       if (curta && sozinha.inicio) {
-        const comCtx = await sintetizar(`${CONTEXTO} ${fonemas}`, p);
-        if (comCtx.inicio) {
-          const c = tokensKokoro(`${CONTEXTO} `).length;
+        const depois = p.fimEnergico ? ` ${CONTEXTO}` : "";
+        const comCtx = await sintetizar(`${CONTEXTO} ${fonemas}${depois}`, p, depois ? idsKokoro(`${CONTEXTO} ${fonemas}`, VOCAB as Record<string, number>).length : undefined);
+        const c = tokensKokoro(`${CONTEXTO} `).length;
+        // (com o contexto depois, só se o modelo deu o tempo do som que vem depois do "!")
+        if (comCtx.inicio && (!depois || comCtx.inicio[c + n] !== undefined)) {
           const corte = pontoDeCorte(comCtx.audio, comCtx.inicio[c - 2], comCtx.inicio[c - 1]);
-          const ini = comCtx.inicio.slice(c).map((t) => t - corte);
-          audio = transferirTom(entradaSuave(comCtx.audio.slice(corte)), 24000, ini, sozinha.audio, sozinha.inicio, tokens, (p.pergunta ?? 0) > 0);
+          const fim = depois ? pontoDeCorte(comCtx.audio, comCtx.inicio[c + n - 1], comCtx.inicio[c + n]) : comCtx.audio.length;
+          const ini = comCtx.inicio.slice(c, depois ? c + n : undefined).map((t) => t - corte);
+          const trecho = entradaSuave(comCtx.audio.slice(corte, fim));
+          audio = transferirTom(depois ? saidaSuave(trecho) : trecho, 24000, ini, sozinha.audio, sozinha.inicio, tokens, (p.pergunta ?? 0) > 0);
           inicio = ini;
         }
       }
@@ -243,9 +265,11 @@ export async function carregarKokoro(voz: VozCatalogo, progresso: Progresso): Pr
     return { audio, fonemas: fon.join(" "), fechou };
   }
   /** Roda o modelo; `inicio` = início de cada som em amostras (null sem as durações ou se não fecham). */
-  async function sintetizar(entrada: string, p: ParamsFrase): Promise<{ audio: Float32Array; inicio: number[] | null }> {
+  async function sintetizar(entrada: string, p: ParamsFrase, nEstilo?: number): Promise<{ audio: Float32Array; inicio: number[] | null }> {
     const ids = idsKokoro(entrada, VOCAB as Record<string, number>);
-    const n = Math.min(ids.length, 509);
+    // linha do vetor de estilo: pelo número de sons da entrada (ou de `nEstilo`, quando a entrada leva
+    // uma frase de contexto que não deve mudar o estilo da frase)
+    const n = Math.min(nEstilo ?? ids.length, 509);
     const base = await vozKokoro(voz.arquivo);
     const s = base.slice(n * 256, n * 256 + 256);
     // Metade 128–255 do vetor de estilo controla entonação e duração; 0–127 é o timbre (não mexemos).

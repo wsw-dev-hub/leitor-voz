@@ -31,9 +31,7 @@ export function ehPerguntaSimNao(frase: string): boolean {
   return true;
 }
 
-/** Pergunta alternativa ("Você quer café ou chá?"): "ou" entre as opções, no último trecho entre
- * vírgulas. "Você vem ou não?" e "Ou você vem?" continuam de sim/não. */
-/** Id da voz Santa no catálogo: os ajustes de pergunta abaixo só valem para ela. */
+/** Id da voz Santa no catálogo: os ajustes de pergunta e de exclamação abaixo só valem para ela. */
 export const VOZ_SANTA = "kokoro-santa";
 
 /** A pergunta recebe os ajustes da voz Santa? (voz Santa e subida da pergunta ligada) */
@@ -64,10 +62,42 @@ export function virgulaAuxiliar(frase: string): string {
   return pos < 0 ? frase : frase.slice(0, pos) + "," + frase.slice(pos);
 }
 
+/** Pergunta alternativa ("Você quer café ou chá?"): "ou" entre as opções, no último trecho entre
+ * vírgulas. "Você vem ou não?" e "Ou você vem?" continuam de sim/não. */
 export function ehPerguntaAlternativa(frase: string): boolean {
   if (!ehPerguntaSimNao(frase)) return false;
   const ultimo = frase.replace(/\*/g, "").split(/[,;:—–]+/u).pop() ?? "";
   return /\s+ou\s+(?!não(?![\p{L}]))\S/iu.test(ultimo);
+}
+
+/** Pontuação do fim da frase ("!", "!…", "...!", "?!"), sem as marcas de ênfase e antes das aspas ou
+ * do parêntese que fecham ("Ele gritou: \"Socorro!\""). */
+const pontuacaoFinal = (frase: string) => /[.!?…]+(?=[»"”’)\]]*$)/u.exec(frase.replace(/\*/g, "").trimEnd())?.[0] ?? "";
+
+/**
+ * A frase é uma exclamação lida pela voz Santa? Voz Santa e "!" na pontuação final, inclusive com
+ * reticências ("Que pena!…", "Que pena…!"), sem "?" ("Ele veio?!" e "Ele veio!?" ficam com a pergunta).
+ */
+export function exclamacaoDaSanta(voz: string | undefined, frase: string): boolean {
+  if (voz !== VOZ_SANTA) return false;
+  const fim = pontuacaoFinal(frase);
+  return fim.includes("!") && !fim.includes("?");
+}
+
+/**
+ * Texto da exclamação que vai para a voz (o texto do usuário não muda):
+ * - reticências com o "!" ("Que pena…!", "Que pena...!", "Que pena!…") viram "!": o gerador de sons
+ *   transformava "…!" em vírgula, e a frase terminava como quem continua;
+ * - a interjeição "ô" ("Ô José, venha cá!", "Ô de casa!") vira "oh", com o mesmo som [o]: sozinho, o
+ *   "ô" era lido como o nome do sinal ("ó circunflexo").
+ */
+export function textoDaExclamacao(frase: string): string {
+  let t = frase.trimEnd();
+  const m = /[.!?…*]+$/u.exec(t);
+  const pont = m ? m[0].replace(/\*/g, "") : "";
+  // as marcas de ênfase do fim ficam antes do "!" ("*pena…*!" → "*pena*!")
+  if (m && pont.includes("!") && /[.…]/u.test(pont)) t = t.slice(0, m.index) + m[0].replace(/[^*]/g, "") + "!";
+  return t.replace(/(^|[\s"“'‘(—–])([Ôô])(?=[\s,!;:.…]|$)/gu, (_m, antes: string, o: string) => antes + (o === "Ô" ? "Oh" : "oh"));
 }
 
 const VOGAIS = "aeiouɐɛɔæyʊɪWAIOYQ";

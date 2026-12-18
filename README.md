@@ -130,7 +130,7 @@ O gerador de fonemas (espeak-ng, pt-BR) e o modelo de voz às vezes puxam para o
 
 ## Tipos de frase: afirmação, negação, exclamação e pergunta
 
-O app reconhece sozinho a pergunta de sim/não (pelo "?", em qualquer tamanho, inclusive as negativas: "Você não vai?", "Ninguém veio?", "…não é?", "?!") e a separa da pergunta com quem/onde/por que, que no Brasil desce no fim e fica como o modelo faz. Afirmação, negação e exclamação vão para a voz com o ponto final ou o "!"; frase sem pontuação recebe ponto final e sai idêntica à afirmação. Negação e afirmação têm a mesma entonação em SP e no Rio (a diferença está na palavra): o "não" antes do verbo sai fraco ("Eu não sei", "Ele não chegou") e sozinho ou no fim sai forte ("Não!", "Não sei não").
+O app reconhece sozinho a pergunta de sim/não (pelo "?", em qualquer tamanho, inclusive as negativas: "Você não vai?", "Ninguém veio?", "…não é?", "?!") e a separa da pergunta com quem/onde/por que, que no Brasil desce no fim e fica como o modelo faz. Afirmação, negação e exclamação vão para a voz com o ponto final ou o "!"; frase sem pontuação recebe ponto final e sai idêntica à afirmação. Na voz Santa, a exclamação tem tratamento próprio (ver "Exclamação na voz Santa: fim enérgico"). Negação e afirmação têm a mesma entonação em SP e no Rio (a diferença está na palavra): o "não" antes do verbo sai fraco ("Eu não sei", "Ele não chegou") e sozinho ou no fim sai forte ("Não!", "Não sei não").
 
 A forma de dizer vem da voz que empresta a entonação à persona. Puck (persona padrão, Didática, e Lúdica) e Fenrir (Locução) punham o ponto mais agudo nas primeiras palavras: em 24 frases medidas no app (6 tipos × curta, média e longa), afirmações e negações médias e longas tinham o pico em 5–14% da frase ("EU vou com você amanhã", "A reunião foi cancelada", som de quem desafia), as exclamações saíam iguais às afirmações (fim 3 a 8 semitons abaixo) e "Quem veio?" tinha o pico no "Quem". Agora Didática usa Michael (a mesma voz da Santa madura aprovada) e Lúdica e Locução usam Santa (inglês), que mantém a energia (ritmo e faixa de tom iguais aos de antes). Medido no app com a persona padrão: pico em 37–66% nas afirmações e negações (como na Santa madura, 35–76%; "Eu nunca fui àquele restaurante" mantém o pico no "nunca", natural na negação), exclamações médias e longas terminando no nível da frase (−0,7 e −1,0 semitom, contra −8,1 e −3,1 antes), "Quem veio?" com o pico no "veio", perguntas de sim/não subindo no fim como antes (alto da tônica final de +2,4 a +6,6 semitons sobre a mediana). A fala ficou 2–5% mais lenta, com pausas um pouco maiores nas vírgulas e nos dois-pontos. A queda funda no fim das frases curtas (9 a 12 semitons) é do modelo e aparece também na Santa madura; ficou como está.
 
@@ -297,6 +297,27 @@ Valem só na voz Santa (`VOZ_SANTA` e `perguntaDaSanta()` em `src/lab/entonacao.
 - **Vírgula auxiliar na pergunta longa** (`virgulaAuxiliar`): com 10 palavras ou mais e sem vírgula, a frase lida ganha uma vírgula antes do adjunto de tempo do fim ("antes de/do/da", "depois de/do/da", "durante"), com pelo menos 5 palavras antes e 3 depois: "…a coreografia inteira, antes da apresentação de sábado?". Só no texto que vai para a voz; o texto na tela não muda. Fica sem vírgula: depois de "ou", "e", "que", preposição ou artigo; na pergunta de escolha; no estilo suspense (que divide a frase nas vírgulas). "Para o/a…" ficou de fora porque pode ser complemento do verbo ("entregou o recado para a professora").
 
 Conferido com as personas Professor de dança e Locutor de rádio: as perguntas longas com vírgula saem iguais, byte a byte, às gravações de teste aprovadas, e afirmações, exclamações e perguntas com "o que/quem/onde…" saem iguais às de antes.
+
+## Exclamação na voz Santa: fim enérgico
+
+Na voz Santa, "!" e "." saíam iguais: na frase "Depois de identificar o acontecimento, e examinar sua interpretação, determine a conduta que melhor se adequar!", nas personas Professor de dança, Contadora de histórias e Locutor de rádio, a exclamação e a afirmação tinham a mesma duração, o mesmo tom mediano (diferença de até 4 Hz) e o mesmo volume (até 0,1 dB), e as duas terminavam descendo, com a última sílaba sussurrada. O modelo faz isso no fim de tudo o que gera: a pontuação final quase não muda o fim.
+
+Agora, só na voz Santa, na frase que termina em "!" (sem "?") e sem estilo marcado (`exclamacaoDaSanta` em `src/lab/entonacao.ts`):
+- **Fim enérgico:** a frase é gerada com a frase de contexto depois dela e cortada no silêncio do "!" (`fimEnergico` em `src/lab/motores.ts`). A exclamação deixa de ser o fim da fala, e a última sílaba forte sai com voz, aguda e forte. O estilo é o da frase sozinha. Na frase curta, o contexto vai antes e depois, e o contorno de tom continua vindo da frase gerada sozinha.
+- **Frase longa com vírgula:** a última oração (4 palavras ou mais depois da última vírgula) é gerada à parte, depois de uma pausa de 200 ms (× controle de pausas). Na frase inteira, o fim enérgico não acontecia em toda frase longa.
+- **Volume:** +2 dB × contraste. A exclamação curta já sai mais forte só pela geração e não recebe o ganho a mais (com ele ficava até 7 dB acima da afirmação).
+- **Reticências com o "!"** ("Que pena…!", "Que pena...!", "Que pena!…") são lidas como "!": o gerador de sons transformava "…!" em vírgula, e a frase terminava como quem continua.
+- **Interjeição "ô"** ("Ô José, venha cá!", "Ô de casa!") é lida "oh", com o mesmo som [o]: sozinho, o "ô" era lido como o nome do sinal ("ó circunflexo").
+- **Ênfase na última palavra** ("A apresentação foi *boa*!"): o "!" ficava num pedaço sem letra, que não é lido, e a palavra destacada ia para a voz como afirmação; agora o "!" vai com ela.
+
+O texto na tela não muda. Medido no app (25 exclamações × 3 personas, comparadas com a versão anterior):
+- pico de tom na última sílaba forte (mediana das 25 frases, em semitons acima da mediana da frase): Professor +2,7 → +5,1; Locutor +0,1 → +6,6; Contadora +2,8 → +6,0 (138 → 170 Hz, 122 → 189 Hz, 145 → 189 Hz); o pico ficou mais agudo em 73 das 75 gravações;
+- volume: frases longas +1,3 a +2,7 dB; curtas −0,4 a +5,5 dB (mediana +0,8 a +2,2 dB; "Que lindo!" fica 1,8 a 2,2 dB acima de "Que lindo.");
+- ritmo: as exclamações ficaram 9–11% mais curtas no total (sem contar "Ô José, venha cá!", que perdeu o "ó circunflexo"), como na fala alegre, que é mais rápida;
+- a frase longa de teste sai idêntica, byte a byte, à versão aprovada na comparação auditiva;
+- afirmações, perguntas, "?!", trechos com estilo marcado (`[animado]` etc.), afirmações com "ô" e a voz Alex saem idênticos aos de antes.
+
+Limite: a sílaba depois da tônica ainda pode sair sussurrada ("fes-ta", "es-for-ço"), como nas afirmações. Palavras em maiúsculas, risos e escrita de internet ("!!!", "boaaa", emojis) ficam como estavam.
 
 ## Ícone do app
 

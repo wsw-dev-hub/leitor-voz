@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alturas, ehPerguntaAlternativa, ehPerguntaSimNao, entonarPergunta, perguntaDaSanta, virgulaAuxiliar, VOZ_SANTA, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, tonicaNaUltima, transferirTom } from "./entonacao";
+import { alturas, ehPerguntaAlternativa, ehPerguntaSimNao, entonarPergunta, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar, VOZ_SANTA, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, tonicaNaUltima, transferirTom } from "./entonacao";
 
 describe("pergunta de sim/não", () => {
   it("reconhece sim/não e deixa de fora o que/quem/onde/quando/como/por que/qual/quanto", () => {
@@ -250,4 +250,45 @@ describe("virgulaAuxiliar (pergunta longa)", () => {
     ["Você consegue terminar a sequência antes da aula?", null],
     ["Vocês querem ensaiar a coreografia inteira de novo durante?", null],
   ])("%s", (de, para) => expect(virgulaAuxiliar(de as string)).toBe((para ?? de) as string));
+});
+
+describe("exclamação da voz Santa", () => {
+  it.each([
+    ["Que lindo!", true],
+    ["Depois de identificar o acontecimento, e examinar sua interpretação, determine a conduta que melhor se adequar!", true],
+    ["Que pena!…", true],
+    ["Que pena...!", true],
+    ["A apresentação foi *boa*!", true],
+    ["A apresentação foi *boa!*", true],
+    ['Ele gritou: "Socorro!"', true],
+    ["Que lindo.", false],
+    ["Ele veio?!", false],
+    ["Ele veio!?", false],
+    ["Você vai?", false],
+    ["Que lindo", false],
+    ["Que pena…", false],
+  ])("%s → %s", (frase, sim) => expect(exclamacaoDaSanta(VOZ_SANTA, frase as string)).toBe(sim));
+  it("outra voz ou voz não definida: não", () => {
+    expect(exclamacaoDaSanta("kokoro-alex", "Que lindo!")).toBe(false);
+    expect(exclamacaoDaSanta("piper-cadu", "Que lindo!")).toBe(false);
+    expect(exclamacaoDaSanta(undefined, "Que lindo!")).toBe(false);
+  });
+});
+
+describe("textoDaExclamacao (texto lido)", () => {
+  it.each([
+    ["Que pena…!", "Que pena!"],
+    ["Que pena...!", "Que pena!"],
+    ["Que pena!…", "Que pena!"],
+    ["Que pena!...", "Que pena!"],
+    ["Que *pena…*!", "Que *pena*!"],
+    ["Ô José, venha cá!", "Oh José, venha cá!"],
+    ["Ô de casa!", "Oh de casa!"],
+    ["Ô, que beleza!", "Oh, que beleza!"],
+    ["Venha cá, ô José!", "Venha cá, oh José!"],
+    // ficam como estão
+    ["Que lindo!", "Que lindo!"],
+    ["Óculos novos!", "Óculos novos!"],
+    ["Ônibus lotado!", "Ônibus lotado!"],
+  ])("%s", (de, para) => expect(textoDaExclamacao(de)).toBe(para));
 });
