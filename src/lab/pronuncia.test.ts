@@ -214,25 +214,25 @@ describe("expectativas: só a palavra pedida muda", () => {
   });
 });
 
-describe("\"estoico\" na voz Santa brasileira: \"ói\" do modelo (aprovado de ouvido)", () => {
+describe("\"estoico\" na voz Santa brasileira: \"ói\" aberto, como nas outras vozes (aprovado de ouvido em 19/12/2026)", () => {
   const k = (frase: string, voz?: string, sotaque: "neutro" | "paulistano" | "carioca" = "neutro", brasileiro = 1, pessoais = "") => {
     const t = ortografiaBrasileira(trocarPalavras(frase, lerPronuncias(pessoais).mapa));
     return nfd(kokoroDeIpa(aplicarRegras(ipa(t), { vogais: 0, sotaque, brasileiro, kokoro: true, voz }, t)));
   };
-  it("pm_santa: estoico/estoica/estoicos/estoicas com o \"ói\" único do modelo (Y), em qualquer sotaque e nível", () => {
-    for (const w of ["estoico", "Estoica", "estoicos", "ESTOICAS"]) expect(k(`Ele é ${w}.`, "pm_santa"), w).toMatch(/[sʃ]tˈYk/u);
-    expect(k("Ele é estoico.", "pm_santa", "carioca")).toContain(nfd("ˌeʃtˈYkʊ"));
-    expect(k("Ele é estoico.", "pm_santa", "neutro", 2)).toContain(nfd("tˈYkʊ"));
-    // igual ao que já saía com a pronúncia brasileira desligada
-    expect(k("Ele é estoico.", "pm_santa", "neutro", 0)).toContain(nfd("ˌestˈYkʊ"));
+  it("pm_santa: estoico/estoica/estoicos/estoicas com a montagem aberta (ó meio longo + á e i extracurtos)", () => {
+    for (const w of ["estoico", "Estoica", "estoicos", "ESTOICAS"]) expect(k(`Ele é ${w}.`, "pm_santa"), w).toMatch(/[sʃ]tˈɔˑɑ̆ɪ̆k/u);
+    expect(k("Ele é estoico.", "pm_santa", "carioca")).toContain(nfd("ˌeʃtˈɔˑɑ̆ɪ̆kʊ"));
+    expect(k("Ele é estoico.", "pm_santa", "neutro", 2)).toContain(nfd("tˈɔˑɑ̆ɪ̆kʊ"));
     // pronúncia personalizada "estóico" também
-    expect(k("Ele é estoico.", "pm_santa", "neutro", 1, "estoico = estóico")).toContain(nfd("ˌestˈYkʊ"));
+    expect(k("Ele é estoico.", "pm_santa", "neutro", 1, "estoico = estóico")).toContain(nfd("ˌestˈɔˑɑ̆ɪ̆kʊ"));
+    // com a pronúncia brasileira desligada a regra não roda (como em heroico e joia): som único do modelo
+    expect(k("Ele é estoico.", "pm_santa", "neutro", 0)).toContain(nfd("ˌestˈYkʊ"));
   });
-  it("pm_santa: estoicismo e as outras palavras com \"ói\" forte não mudam", () => {
-    expect(k("O estoicismo.", "pm_santa")).toBe(k("O estoicismo."));
-    for (const w of ["heroico", "joia", "herói", "paranoico"]) expect(k(`Ele disse ${w} agora.`, "pm_santa"), w).toBe(k(`Ele disse ${w} agora.`));
+  it("pm_santa sai igual às outras vozes (e sem voz)", () => {
+    for (const f of ["Ele é estoico.", "Os estoicos ensinavam a virtude.", "As estoicas resistiram.", "O estoicismo ensina.", "Ele disse heroico agora."])
+      for (const v of [undefined, "pm_alex", "pf_dora", "em_santa"]) expect(k(f, "pm_santa"), `${f} ${v}`).toBe(k(f, v));
   });
-  it("outras vozes (e sem voz) continuam com a montagem aberta", () => {
-    for (const v of [undefined, "pm_alex", "pf_dora", "em_santa"]) expect(k("Ele é estoico.", v), String(v)).toContain(nfd("ˌestˈɔˑɑ̆ɪ̆kʊ"));
+  it("estoicismo (sem força no \"oi\") continua com o \"oi\" fechado", () => {
+    expect(k("O estoicismo.", "pm_santa")).toContain(nfd("ˌestoɪsˈizmʊ"));
   });
 });
