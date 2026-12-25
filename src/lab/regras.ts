@@ -512,8 +512,6 @@ export const EXCECOES_BR: Record<string, string> = {
   descontroles: "descontrôles",
   molho: "môlho",
   olho: "ôlho",
-  cebola: "cebóla",
-  cebolas: "cebólas",
   zelo: "zêlo",
   zelos: "zêlos",
   seca: "sêca",
@@ -536,9 +534,17 @@ export const EXCECOES_BR: Record<string, string> = {
   porque: "porquê",
 };
 
+/**
+ * Verbos escritos como substantivos da lista: no Brasil o substantivo é fechado ("o ôlho", "a sêca") e o
+ * verbo é aberto ("eu ólho", "ele séca"). Só depois de pronome ou de "não", onde a palavra é verbo.
+ */
+const VERBOS_ABERTOS: Record<string, string> = { controle: "contróle", molho: "mólho", olho: "ólho", seca: "séca", zelo: "zélo" };
+const ANTES_DE_VERBO = /(?<![\p{L}])((?:eu|ele|ela|você|quem|não|me|te|se|lhe)\s+)(controle|molho|olho|seca|zelo)(?![\p{L}])/giu;
+
 /** Troca as palavras da lista de exceções, mantendo maiúsculas. */
 export function ortografiaBrasileira(texto: string): string {
-  return trocarPalavras(porqueDePergunta(texto), EXCECOES_BR);
+  const t = porqueDePergunta(texto).replace(ANTES_DE_VERBO, (_m, antes: string, verbo: string) => antes + trocarPalavras(verbo, VERBOS_ABERTOS));
+  return trocarPalavras(t, EXCECOES_BR);
 }
 
 /**

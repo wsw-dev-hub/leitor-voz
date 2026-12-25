@@ -85,7 +85,7 @@ O gerador de fonemas (espeak-ng, pt-BR) e o modelo de voz às vezes puxam para o
 | Vogal escura depois do r | "por-ə-ta", "embar-ə-cação" | "porta", "embarcação" |
 | Consoante solta, sem o [i] de apoio | "ritmo", "pneu", "advogado" | "ritchimo", "pineu", "adjivogado" |
 | l duro no fim da sílaba | "sol" | "sou" |
-| Vogal tônica trocada (lista de exceções) | "contróle", "mólho", "ólho", "cebôla", "zélo", "séca", "sintakse" | "contrôle", "môlho", "ôlho", "cebóla", "zêlo", "sêca", "sintasse" |
+| Vogal tônica trocada (lista de exceções) | "contróle", "mólho", "ólho", "zélo", "séca", "sintakse" | "contrôle", "môlho", "ôlho", "zêlo", "sêca", "sintasse"; como verbo, depois de pronome ou de "não", a vogal é aberta: "que ele contróle", "eu mólho", "eu ólho", "eu zélo", "ele séca". Com nome próprio antes ("Maria seca") o verbo ainda sai fechado |
 | Tônica oral antes de m, n, nh | "cêna", "sônu", "econômico" (oral) | "cẽna", "sõnu", "econõmico" (anasalada) |
 | Hiato desfeito antes da tônica | "ciên-cia", "paciên-cia" | "ci-ên-cia", "pa-ci-ên-cia", "ex-pe-ri-ên-cia" |
 | Sem "i" antes do s final da sílaba forte | "trêss", "nóss", "máss", "faz" | "treis", "nóis", "mais", "faiz" |

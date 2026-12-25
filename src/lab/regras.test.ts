@@ -93,6 +93,17 @@ describe("exceções de pronúncia", async () => {
     expect(ortografiaBrasileira("Controle")).toBe("Contrôle");
     expect(ortografiaBrasileira("olhos e controlei")).toBe("olhos i controlei");
   });
+  it("abre a vogal do verbo escrito como o substantivo, só depois de pronome ou de não", () => {
+    expect(ortografiaBrasileira("Ele seca a roupa.")).toBe("Ele séca a roupa.");
+    expect(ortografiaBrasileira("Eu olho e eu molho.")).toBe("Eu ólho i eu mólho.");
+    expect(ortografiaBrasileira("Espero que ele controle.")).toBe("Espero que ele contróle.");
+    expect(ortografiaBrasileira("Eu zelo, e não olho.")).toBe("Eu zélo, i não ólho.");
+    expect(ortografiaBrasileira("A seca, o olho dela e o molho.")).toBe("A sêca, o ôlho dela i o môlho.");
+    expect(ortografiaBrasileira("Ele perdeu o controle.")).toBe("Ele perdeu o contrôle.");
+  });
+  it("deixa cebola com o o fechado do gerador", () => {
+    expect(ortografiaBrasileira("A cebola e as cebolas")).toBe("A cebola i as cebolas");
+  });
 });
 
 describe("vogal final e conjunção", async () => {
