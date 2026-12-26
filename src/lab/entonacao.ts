@@ -39,6 +39,21 @@ export function perguntaDaSanta(voz: string | undefined, subidaPergunta: number)
   return voz === VOZ_SANTA && subidaPergunta > 0;
 }
 
+/**
+ * Pergunta aberta que começa por preposição e que PALAVRA_QU não cobre: "Por qual meio?", "Para quem?",
+ * "Até quando?", "Com que direito?". No Brasil ela desce no fim, como "Qual meio?". Vale o último trecho
+ * entre vírgulas: "Para quem chegou agora, está claro?" continua de sim/não. Usada só na voz Santa.
+ */
+const PREPOSICAO_QU = new RegExp(
+  `^${INICIO}(?:(?:por|para|pra|em|com|de|a|sobre|até|desde)\\s+(?:o\\s+que|quem|qual|quais|quando|onde|quant[oa]s?)|(?:com|a|sobre)\\s+qu[eê])(?![\\p{L}])`,
+  "iu",
+);
+
+export function ehPerguntaComPreposicao(frase: string): boolean {
+  const trechos = frase.replace(/\*/g, "").split(/[,;:—–]+/u).map((x) => x.replace(/^[^\p{L}]+/u, "")).filter((x) => /\p{L}/u.test(x));
+  return trechos.length > 0 && PREPOSICAO_QU.test(trechos[trechos.length - 1]);
+}
+
 /** Começo de adjunto de tempo no fim da frase: "antes de/do/da/dos/das", "depois de/…", "durante". */
 const ADJUNTO_DE_TEMPO = /\s+(?=\*?(?:antes|depois)\s+d(?:e|o|a|os|as)\s|\*?durante\s)/giu;
 /** Palavra antes do adjunto que não aceita vírgula depois ("agora ou depois da aula"). */

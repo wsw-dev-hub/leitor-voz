@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { iniciarFonemas, ipa, kokoroDeIpa } from "./fonemas";
-import { aplicarRegras, lerPronuncias, ortografiaBrasileira, trocarPalavras } from "./regras";
+import { aplicarRegras, desprezoDaSanta, lerPronuncias, ortografiaBrasileira, trocarPalavras } from "./regras";
 
 /** Sons que vão para a voz Kokoro (como no app), por sotaque. */
 function sons(texto: string, sotaque: "neutro" | "paulistano" | "carioca" = "neutro", pessoais = ""): string {
@@ -234,5 +234,15 @@ describe("\"estoico\" na voz Santa brasileira: \"ói\" aberto, como nas outras v
   });
   it("estoicismo (sem força no \"oi\") continua com o \"oi\" fechado", () => {
     expect(k("O estoicismo.", "pm_santa")).toContain(nfd("ˌestoɪsˈizmʊ"));
+  });
+});
+
+describe("\"desprezo\" na voz Santa: substantivo fechado, verbo como estava", () => {
+  it("fecha o substantivo também sem artigo, nos três sotaques", () => {
+    for (const s of ["neutro", "paulistano", "carioca"] as const)
+      for (const f of ["Foi desprezo.", "Desprezo.", "Isso é desprezo puro.", "O desprezo dói."]) expect(sons(desprezoDaSanta(f), s), f).toContain("prˈezʊ");
+  });
+  it("não muda o verbo nem outras palavras da família", () => {
+    for (const f of ["Eu desprezo a mentira.", "Eu não desprezo ninguém.", "Eu o desprezo.", "Não desprezo ninguém.", "Desprezo a mentira.", "Ele despreza o erro.", "É desprezível."]) expect(desprezoDaSanta(f)).toBe(f);
   });
 });

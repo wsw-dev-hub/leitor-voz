@@ -548,6 +548,21 @@ export function ortografiaBrasileira(texto: string): string {
 }
 
 /**
+ * Voz Santa: o substantivo "desprezo" é fechado ("desprêzo") e o verbo é aberto ("eu desprézo"). O gerador
+ * só fecha depois de artigo; em "foi desprezo" ele lia o verbo. Fecha a palavra, menos onde ela é ou pode
+ * ser verbo: depois de "eu" (também "eu o desprezo", "eu não desprezo"), "não" e "que", e no começo da
+ * frase com complemento ("Desprezo a mentira."). Nesses casos fica o que o gerador já fazia.
+ */
+export function desprezoDaSanta(texto: string): string {
+  return texto.replace(/(?<![\p{L}])desprezo(?![\p{L}])/giu, (w, pos: number) => {
+    const antes = texto.slice(0, pos);
+    if (/(?<![\p{L}])(?:eu(?:\s+(?:não|também|já|só|nunca|sempre))?(?:\s+(?:o|a|os|as|te|me|lhe))?|não|que)\s+$/iu.test(antes)) return w;
+    if (/(?:^|[.!?…]\s+|\n\s*)$/u.test(antes) && /^\s+\p{L}/u.test(texto.slice(pos + w.length))) return w;
+    return trocarPalavras(w, { desprezo: "desprêzo" });
+  });
+}
+
+/**
  * "Porque você foi?" escrito junto no começo de uma pergunta é o "por que" da pergunta ("porki"),
  * não o "porque" da resposta ("porquê"). Só no começo da frase, com mais palavras até o "?"
  * ("Porque?" sozinho é o "por quê?").

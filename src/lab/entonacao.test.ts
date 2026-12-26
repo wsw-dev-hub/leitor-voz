@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alturas, ehPerguntaAlternativa, ehPerguntaSimNao, entonarPergunta, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar, VOZ_SANTA, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, tonicaNaUltima, transferirTom } from "./entonacao";
+import { alturas, ehPerguntaAlternativa, ehPerguntaComPreposicao, ehPerguntaSimNao, entonarPergunta, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar, VOZ_SANTA, fimAudivel, marcasDePeriodo, mudarTom, pesoDaCopia, regiaoDaTonica, tonicaNaUltima, transferirTom } from "./entonacao";
 
 describe("pergunta de sim/não", () => {
   it("reconhece sim/não e deixa de fora o que/quem/onde/quando/como/por que/qual/quanto", () => {
@@ -231,6 +231,17 @@ describe("ajustes de pergunta só na voz Santa", () => {
   it("o id existe no catálogo de vozes", async () => {
     const { VOZES } = await import("./catalogo");
     expect(VOZES.some((v) => v.id === VOZ_SANTA)).toBe(true);
+  });
+});
+
+describe("pergunta aberta com preposição (só na voz Santa)", () => {
+  it("reconhece as que começam por preposição, também depois de uma introdução", () => {
+    for (const f of ["Por qual meio?", "E por qual meio?", "Para quem?", "Em qual dia?", "Com que direito?", "A que horas?", "Até quando?", "Desde quando você dança?", "Sobre o que falamos?", "Em quanto tempo fica pronto?", "Afinal, por quem você luta?"])
+      expect(ehPerguntaComPreposicao(f), f).toBe(true);
+  });
+  it("não pega a de sim ou não", () => {
+    for (const f of ["Para quem chegou agora, está claro?", "Até que enfim você veio?", "Por isso você foi?", "Com calma dá certo?", "Você sabe por qual meio?", "A quinta é livre?"])
+      expect(ehPerguntaComPreposicao(f), f).toBe(false);
   });
 });
 

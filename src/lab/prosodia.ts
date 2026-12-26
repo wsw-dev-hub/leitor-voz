@@ -1,10 +1,10 @@
 // Motor de prosódia: texto marcado → frases → motor de voz, com velocidade por trecho, tom,
 // expressividade, pausas calculadas, volume por emoção e contagem alinhada ao pulso (BPM).
 import { LISTA_ABRE, LISTA_FECHA, parseMarkup } from "../../shared/markup";
-import { ehPerguntaAlternativa, ehPerguntaSimNao, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar } from "./entonacao";
+import { ehPerguntaAlternativa, ehPerguntaComPreposicao, ehPerguntaSimNao, exclamacaoDaSanta, perguntaDaSanta, textoDaExclamacao, virgulaAuxiliar, VOZ_SANTA } from "./entonacao";
 import type { Ajustes } from "./ajustes";
 import { aparar, concatenar, finalizar, nitidezS, reforcarFinal, silencio, timbre, volume } from "./audio";
-import { aplicarRegras, lerPronuncias, ortografiaBrasileira, partesComEnfase, tracosDePortugal, trocarPalavras } from "./regras";
+import { aplicarRegras, desprezoDaSanta, lerPronuncias, ortografiaBrasileira, partesComEnfase, tracosDePortugal, trocarPalavras } from "./regras";
 import type { Motor, ParamsFrase } from "./motores";
 import type { MotorId } from "./catalogo";
 import { blocoDeLista, PARTE_DE_LISTA, partirItens, semPartes } from "./lista";
@@ -223,7 +223,7 @@ export async function falar(
     // primeiro as pronúncias da pessoa (valem mais que a lista do projeto), depois a lista
     const p = trocarPalavras(t, pessoais);
     if (p !== t) corrigidos.add("pronúncia personalizada");
-    const e = brasileiro >= 1 ? ortografiaBrasileira(p) : p;
+    const e = brasileiro >= 1 ? ortografiaBrasileira(a.voz === VOZ_SANTA ? desprezoDaSanta(p) : p) : p;
     if (e !== p) corrigidos.add("vogal tônica de Portugal");
     return e;
   } : undefined;
@@ -324,7 +324,9 @@ export async function falar(
         if (st.pont && /[.!?]$/.test(f)) f = f.replace(/[.!?]+$/, st.pont);
         const fim = f.replace(/\*/g, "").slice(-1);
         // pergunta de sim/não: o tom sobe na última tônica (só no último pedaço, que tem o "?")
-        const pergunta = kokoro && (a.subidaPergunta ?? 0) > 0 && ehPerguntaSimNao(f) ? a.subidaPergunta : 0;
+        // voz Santa: "Por qual meio?", "Para quem?", "Até quando?" são perguntas abertas e descem no fim
+        const abertaDaSanta = a.voz === VOZ_SANTA && ehPerguntaComPreposicao(f);
+        const pergunta = kokoro && (a.subidaPergunta ?? 0) > 0 && !abertaDaSanta && ehPerguntaSimNao(f) ? a.subidaPergunta : 0;
         if (pergunta) corrigidos.add("entonação de pergunta");
         // voz Santa: acento na última palavra, tempo da tônica e pergunta alternativa (sobe na 1ª opção)
         const perguntaSanta = !!pergunta && perguntaDaSanta(a.voz, pergunta);
