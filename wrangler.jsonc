@@ -9,6 +9,8 @@
   "compatibility_date": "2026-10-01",
   // Mantém as variáveis criadas no painel quando um novo deploy acontece
   "keep_vars": true,
+  // Só a versão publicada tem endereço. Sem esta linha, cada deploy pode religar os das antigas
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
