@@ -246,3 +246,22 @@ describe("\"desprezo\" na voz Santa: substantivo fechado, verbo como estava", ()
     for (const f of ["Eu desprezo a mentira.", "Eu não desprezo ninguém.", "Eu o desprezo.", "Não desprezo ninguém.", "Desprezo a mentira.", "Ele despreza o erro.", "É desprezível."]) expect(desprezoDaSanta(f)).toBe(f);
   });
 });
+
+describe("r carioca ligado à vogal seguinte (só na voz Santa)", () => {
+  const rio = (t: string, voz?: string) => kokoroDeIpa(aplicarRegras(ipa(t), { vogais: 0, sotaque: "carioca", brasileiro: 1, kokoro: true, voz }, t)).normalize("NFD");
+  it("batido antes de vogal", () => {
+    for (const f of ["Dar o passo.", "Falar é fácil.", "Pegar um livro.", "Falar antes.", "O mar azul."]) {
+      expect(rio(f, "pm_santa"), f).toMatch(/ɾ /);
+      expect(rio(f, "pm_santa"), f).not.toMatch(/χ /);
+    }
+  });
+  it("aspirado antes de pausa e de consoante", () => {
+    expect(rio("Vou falar.", "pm_santa")).toMatch(/χ\.?$/);
+    expect(rio("Se falar, eu ouço.", "pm_santa")).toContain("χ,");
+    expect(rio("Falar com ele.", "pm_santa")).toMatch(/χ k/);
+  });
+  it("as outras vozes não mudam", () => {
+    expect(rio("Dar o passo.", "pm_alex")).toContain("χ ");
+    expect(rio("Dar o passo.")).toContain("χ ");
+  });
+});

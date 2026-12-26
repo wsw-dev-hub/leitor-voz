@@ -59,8 +59,14 @@ export function ajustarVogais(ipa: string, nivel: number): string {
     .join(" ");
 }
 
-/** Traços de sotaque nas consoantes. */
-export function aplicarSotaque(ipa: string, sotaque: Sotaque): string {
+/** r no fim da palavra, sem pausa, antes de palavra que começa por vogal ("dar o", "por uma", "falar é"). */
+const R_ANTES_DE_VOGAL = /[rɾ](?= [ˈˌ]?[aeiouãẽĩõũɐɛɔæyʊɪAIOWYQ])/gu;
+
+/**
+ * Traços de sotaque nas consoantes. `ligarR` (carioca, só na voz Santa): o r do fim da palavra se liga à
+ * vogal da palavra seguinte e sai batido ("dar o passo" [ˈdaɾ u]); antes de pausa ou consoante, aspirado.
+ */
+export function aplicarSotaque(ipa: string, sotaque: Sotaque, ligarR = false): string {
   if (sotaque === "neutro") return ipa;
   let f = ipa;
   if (sotaque === "carioca") {
@@ -75,7 +81,9 @@ export function aplicarSotaque(ipa: string, sotaque: Sotaque): string {
     f = f.replace(/[sz](?=[bdɡvmnlʒ])/g, "ʒ");
     // r em fim de sílaba aspirado: "porta" [ˈpɔχtɐ], "falar" [faˈlaχ]
     f = f.replace(/ɾə(?=[^aeiouɐɛɔæyʊɪAIOWỸˈˌ ])/g, "χ");
-    f = f.replace(/[rɾ](?=[ ,.!?;:…]|$)/g, "χ");
+    // "\u0000" guarda o r ligado enquanto os outros são aspirados
+    if (ligarR) f = f.replace(R_ANTES_DE_VOGAL, "\u0000");
+    f = f.replace(/[rɾ](?=[ ,.!?;:…]|$)/g, "χ").replaceAll("\u0000", "ɾ");
   } else if (sotaque === "paulistano") {
     // r em fim de sílaba batido, sem a vogal de apoio: "porta" [ˈpɔɾtɐ], "falar" [faˈlaɾ]
     f = f.replace(/ɾə(?=[^aeiouɐɛɔæyʊɪAIOWỸˈˌ ])/g, "ɾ");
@@ -615,12 +623,12 @@ export interface RegrasPronuncia {
    * com o dobro, 65 ms e 3–7 dB, sem passar do que já se ouve com Michael.
    */
   fimLongo?: boolean;
-  /** Kokoro: arquivo da voz que fala (ex.: "pm_santa"). Hoje nenhuma regra de pronúncia depende da voz. */
+  /** Kokoro: arquivo da voz que fala (ex.: "pm_santa"). Só o r carioca ligado à vogal seguinte depende da voz (Santa). */
   voz?: string;
 }
 
 export function aplicarRegras(ipa: string, r: RegrasPronuncia, texto?: string): string {
-  return pronunciaBrasileira(aplicarSotaque(ajustarVogais(ipa, Math.round(r.vogais)), r.sotaque), Math.round(r.brasileiro ?? 0), texto, { kokoro: r.kokoro, fimLongo: r.fimLongo, voz: r.voz });
+  return pronunciaBrasileira(aplicarSotaque(ajustarVogais(ipa, Math.round(r.vogais)), r.sotaque, r.voz === "pm_santa"), Math.round(r.brasileiro ?? 0), texto, { kokoro: r.kokoro, fimLongo: r.fimLongo, voz: r.voz });
 }
 
 /** Divide uma frase em partes normais e partes com *ênfase* (marcadas com asteriscos). */
