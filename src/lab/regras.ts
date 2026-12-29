@@ -283,6 +283,20 @@ export function eFechadoPedido(p: string, escrita: string): string {
 }
 
 /**
+ * Voz Santa, pedido de 29/12/2026:
+ * - "grego", "gregos": o fonema já é [e], mas em "entre gregos e romanos" a voz abria ("grégos", F1 540 Hz
+ *   no meio da vogal; o ê da mesma voz fica perto de 380 e o é perto de 500). Com o "i" extracurto depois
+ *   do e, como em "extremo", o F1 cai para 434–462 Hz, sem soar "grei".
+ * - "voz": sem o "i" antes do s final ("vóiz"). O "ó" fica aberto e estável até o s (F1 500–536 Hz).
+ */
+export function gregosEVozDaSanta(p: string, escrita: string): string {
+  const w = escrita.toLowerCase().replace(/[^\p{L}]/gu, "");
+  if (/^gregos?$/u.test(w)) return p.replace(/ˈe(?=ɡ)/u, `ˈe${SEM_FUSAO}ɪ${EXTRACURTO}`);
+  if (w === "voz") return p.replace(/ˈɔɪ(?=[szʃʒ])/u, "ˈɔ");
+  return p;
+}
+
+/**
  * "sozinho" com o "ó" aberto de "só", como em São Paulo e no Rio ("sòzinho"). O gerador escreve o "o"
  * fechado com acento secundário, que o modelo faz quase "u" ("suzinho"): F1 398 Hz, entre o u de
  * "tudo" (261–307) e o ô de "todos"/"corpo" (469–504). Aberto e sem o secundário: F1 524 Hz, o ó de
@@ -452,6 +466,7 @@ export function pronunciaBrasileira(ipa: string, nivel: number, texto?: string, 
       if (opcoes.kokoro) p = eFechadoPedido(p, escrita);
       if (opcoes.kokoro) p = oAbertoDeSozinho(p, escrita);
       if (opcoes.kokoro) p = cheFechado(p, escrita);
+      if (opcoes.voz === "pm_santa") p = gregosEVozDaSanta(p, escrita);
       if (opcoes.kokoro) p = lhComLAudivel(p);
       if (opcoes.kokoro) p = volAberto(p, escrita);
       if (opcoes.kokoro) p = elAtonoFechado(p);
